@@ -3,24 +3,30 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Trivia en Vivo</title>
+  <meta name="theme-color" content="#0B1628">
+  <title>Trivia en Vivo · Dojo Evolve</title>
+  <link rel="icon" href="/img/logo_dojo.png">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <div class="center">
-    <div class="brand">Trivia <span>en Vivo</span></div>
-    <p class="light-muted">Únete con el código que aparece en pantalla</p>
+    <img src="/img/logo_dojo_blanco.png" alt="Dojo Evolve" style="width:110px">
+    <div>
+      <div class="eyebrow">Dojo Evolve</div>
+      <div class="title-xl">Trivia <span>en Vivo</span></div>
+    </div>
+    <p class="light-muted" style="margin:0">Escribe el código que aparece en la pantalla principal</p>
     <form class="card" id="f" style="width:100%;max-width:380px;display:flex;flex-direction:column;gap:12px">
-      <input id="pin" inputmode="numeric" maxlength="6" placeholder="Código de la partida" style="text-align:center;font-size:24px;font-weight:800;letter-spacing:4px" required>
+      <input id="pin" inputmode="numeric" maxlength="7" placeholder="123 456" aria-label="Código de la partida" style="text-align:center;font-size:28px;font-weight:800;letter-spacing:6px" required>
       <button class="big" type="submit">Entrar</button>
     </form>
-    <p class="light-muted">¿Vas a dirigir el juego? <a class="btn" href="/host" style="margin-left:8px">Crear partida</a></p>
+    <p class="light-muted small">¿Vas a dirigir el juego? <a href="/host" style="color:var(--orange);font-weight:700">Entra al panel del anfitrión →</a></p>
   </div>
   <script>
     document.getElementById('f').addEventListener('submit', e => {
       e.preventDefault();
       const pin = document.getElementById('pin').value.replace(/\D/g, '');
-      if (pin) location.href = '/play/' + pin;
+      if (pin.length === 6) location.href = '/play/' + pin;
     });
   </script>
 </body>

@@ -1,8 +1,24 @@
-# Trivia en Vivo 🎯
+# Trivia en Vivo · Dojo Evolve 🎯
 
-Juego de preguntas en tiempo real: el anfitrión proyecta la pantalla, los participantes se unen
-desde su celular **escaneando un código QR o abriendo una liga**, contestan preguntas de
+Juego de preguntas en tiempo real con la identidad de Dojo Evolve: el anfitrión proyecta la pantalla, los
+participantes se unen desde su celular **escaneando un código QR o abriendo una liga**, contestan preguntas de
 **4 opciones** y se lleva un **marcador acumulado** hasta conocer al ganador.
+
+Publicada en: https://tasteful-chocolate-hare-52.hostingersite.com/host
+
+## Novedades
+
+- **Mis trivias**: crea, edita, duplica, exporta y elimina tantas trivias como quieras (se guardan en el navegador
+  del anfitrión, con respaldo descargable).
+- **Importar desde Excel (.xlsx) o CSV**: descarga la plantilla desde el panel, llénala y súbela.
+  Columnas: Pregunta, Opción A–D, Correcta (A–D, 1–4 o el texto), Segundos (opcional), Imagen (URL opcional).
+- **Imágenes** en las preguntas (se reducen automáticamente para que carguen rápido en los celulares).
+- **Tiempo por pregunta** opcional y orden aleatorio.
+- **Música y efectos de sonido** generados en el navegador (sala de espera, cuenta regresiva, revelación,
+  aciertos/errores, fanfarria final). Botón de silencio y tecla **M**.
+- **Mejor experiencia**: avatares, tiempo de lectura antes de ver las opciones, temporizador circular,
+  flechas de subida/bajada en el marcador, distancia al jugador de adelante, revelación del podio con confeti,
+  descarga de resultados en CSV, atajos de teclado (Espacio avanza, F pantalla completa).
 
 ## Cómo usarla
 
@@ -13,7 +29,7 @@ npm start
 ```
 
 1. Abre `http://localhost:4000/host` en la computadora que vas a proyectar.
-2. Edita las preguntas (vienen 10 de ejemplo), elige **5 o 10 preguntas** y los segundos por pregunta.
+2. En **Mis trivias** elige una (vienen 2 de ejemplo), créala desde cero o impórtala de Excel, y pulsa **Jugar**: elige 5, 10 o todas las preguntas.
 3. Pulsa **Crear partida**: aparece el código QR, la liga y un código de 6 dígitos.
 4. Los jugadores escanean el QR (o abren la liga, o entran a `/` y escriben el código) y ponen su nombre.
 5. Pulsa **Comenzar**. Cada pregunta avanza paso a paso:

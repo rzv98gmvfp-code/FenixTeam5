@@ -3,56 +3,156 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Trivia en Vivo · Anfitrión</title>
+  <title>Trivia en Vivo · Dojo Evolve</title>
+  <link rel="icon" href="/img/logo_dojo.png">
   <link rel="stylesheet" href="/style.css">
+  <style>
+    /* ---------- Panel ---------- */
+    .dash-head h1 { color: var(--navy); font-size: 34px; margin: 4px 0 0; }
+    .qgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 18px; }
+    .qcard-dash { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 10px; position: relative; overflow: hidden; transition: box-shadow .2s, transform .2s; }
+    .qcard-dash:hover { box-shadow: 0 10px 28px rgba(11,22,40,.10); transform: translateY(-2px); }
+    .qcard-dash::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--orange); }
+    .qcard-dash h3 { color: var(--navy); font-size: 19px; margin: 0; padding-right: 34px; }
+    .qcard-dash .desc { color: var(--muted); font-size: 14px; min-height: 20px; }
+    .qcard-dash .meta { display: flex; gap: 8px; flex-wrap: wrap; font-size: 12px; font-weight: 700; }
+    .qcard-dash .meta span { background: var(--gray); color: var(--navy); padding: 4px 10px; border-radius: 99px; }
+    .qcard-dash .meta .warn { background: #FFF1E0; color: var(--orange-logo); }
+    .qcard-dash .actions { display: flex; gap: 8px; margin-top: auto; padding-top: 8px; }
+    .qcard-dash .actions button { padding: 9px 14px; font-size: 14px; }
+    .qcard-new { border: 2px dashed #CBD1DB; background: transparent; color: var(--navy); min-height: 180px; display: grid; place-items: center; font-size: 17px; border-radius: 16px; cursor: pointer; font-weight: 800; }
+    .qcard-new:hover { border-color: var(--orange); color: var(--orange); background: #fff; }
+    .menu { position: absolute; right: 12px; top: 48px; background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 28px rgba(11,22,40,.14); padding: 6px; z-index: 5; display: flex; flex-direction: column; min-width: 170px; }
+    .menu button { background: none; color: var(--navy); justify-content: flex-start; padding: 10px 12px; font-size: 14px; border-radius: 8px; }
+    .menu button:hover { background: var(--gray); }
+    .menu button.del { color: var(--bad); }
+    .kebab { position: absolute; right: 10px; top: 10px; background: none; color: var(--muted); padding: 6px 10px; font-size: 20px; }
+    .kebab:hover { background: var(--gray); }
+
+    /* ---------- Editor ---------- */
+    .ed-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; }
+    .qe { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 18px; margin-top: 14px; }
+    .qe.incomplete { border-color: #F6C79A; }
+    .qe-head { display: flex; gap: 12px; align-items: flex-start; }
+    .qe-num { width: 36px; height: 36px; flex: 0 0 36px; border-radius: 10px; background: var(--navy); color: #fff; display: grid; place-items: center; font-weight: 800; }
+    .qe textarea { resize: vertical; min-height: 48px; font-weight: 700; font-size: 17px; }
+    .qe-tools { display: flex; gap: 4px; }
+    .qe-tools button { background: var(--gray); color: var(--navy); padding: 8px 10px; font-size: 14px; border-radius: 8px; }
+    .qe-tools button.del:hover { background: #FDE4E1; color: var(--bad); }
+    .qe-mid { display: flex; gap: 12px; align-items: center; margin: 12px 0 0 48px; flex-wrap: wrap; }
+    .qe-img { position: relative; }
+    .qe-img img { height: 84px; max-width: 160px; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); display: block; }
+    .qe-img button { position: absolute; top: -8px; right: -8px; width: 26px; height: 26px; padding: 0; border-radius: 50%; background: var(--navy); font-size: 12px; }
+    .qe-mid select { width: auto; padding: 8px 10px; font-size: 14px; }
+    .qe-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0 0 48px; }
+    .qo { display: flex; align-items: center; gap: 8px; border: 2px solid var(--line); border-radius: 12px; padding: 6px 8px 6px 6px; background: #fff; transition: border-color .15s; }
+    .qo.correct { border-color: var(--ok); background: #F0FAF5; }
+    .qo .sw { width: 34px; height: 34px; flex: 0 0 34px; border-radius: 8px; display: grid; place-items: center; }
+    .qo .sw svg { width: 16px; height: 16px; fill: #fff; }
+    .qo input.ot { border: 0; padding: 8px 4px; box-shadow: none; }
+    .qo .mark { flex: 0 0 auto; background: var(--gray); color: var(--muted); font-size: 12px; padding: 7px 10px; border-radius: 8px; white-space: nowrap; }
+    .qo.correct .mark { background: var(--ok); color: #fff; }
+    .ed-foot { position: fixed; left: 0; right: 0; bottom: 0; background: rgba(255,255,255,.96); backdrop-filter: blur(6px); border-top: 1px solid var(--line); padding: 14px 24px; z-index: 10; }
+    .ed-foot .inner { max-width: 1180px; margin: 0 auto; display: flex; align-items: center; gap: 12px; color: var(--navy); font-weight: 700; }
+    .saved { color: var(--ok); font-weight: 700; font-size: 13px; }
+
+    /* ---------- Juego ---------- */
+    .lobby-grid { display: grid; grid-template-columns: 380px 1fr; gap: 32px; align-items: center; margin-top: 8px; }
+    .qrcard { text-align: center; padding: 20px; }
+    .qrcard img { width: 100%; display: block; border-radius: 8px; }
+    .joinbox { background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.14); border-radius: 18px; padding: 18px 22px; margin: 18px 0; }
+    .pin { font-size: clamp(56px, 8vw, 92px); font-weight: 900; letter-spacing: .12em; line-height: 1; color: #fff; }
+    .players { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 26px; }
+    .center-text { text-align: center; }
+    .qmid { display: grid; grid-template-columns: 140px 1fr 140px; align-items: center; gap: 16px; margin: 18px 0; flex: 1; min-height: 140px; }
+    .anscount { text-align: center; } .anscount b { display: block; font-size: 46px; font-weight: 900; } .anscount span { font-size: 13px; text-transform: uppercase; letter-spacing: .15em; opacity: .75; }
+    .intro-wrap { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 24px; align-items: center; }
+    .intro-wrap .qtitle { width: 100%; animation: slide .5s ease-out; }
+    .hint { position: fixed; left: 16px; bottom: 16px; font-size: 12px; opacity: .6; }
+    #question .grid-4 .opt { min-height: 92px; }
+    section.stage { padding-bottom: 64px; }
+    @media (max-width: 900px) {
+      .lobby-grid { grid-template-columns: 1fr; }
+      .qrcard { max-width: 320px; margin: 0 auto; }
+      .ed-grid { grid-template-columns: 1fr; }
+      .qe-opts, .qe-mid { margin-left: 0; grid-template-columns: 1fr; }
+      .qmid { grid-template-columns: 100px 1fr 100px; }
+      .hint { display: none; }
+    }
+  </style>
 </head>
-<body>
-  <!-- 1. Configuración -->
-  <section id="setup" class="wrap">
-    <div class="row" style="margin-bottom:16px">
-      <div class="brand" style="font-size:36px">Trivia <span>en Vivo</span></div>
+<body class="light">
+  <header class="appbar">
+    <img class="logo" id="logo" src="/img/logo_dojo.png" alt="Dojo Evolve">
+    <div class="name">Trivia en Vivo<small>Dojo Evolve</small></div>
+    <div class="spacer"></div>
+    <div class="row" id="gameTools">
+      <button class="icon ghost" id="muteBtn" title="Sonido (M)">🔊</button>
+      <button class="icon ghost" id="fsBtn" title="Pantalla completa (F)">⛶</button>
+    </div>
+  </header>
+
+  <!-- ============ PANEL: MIS TRIVIAS ============ -->
+  <section id="dash" class="wrap">
+    <div class="row dash-head" style="margin-bottom:22px">
+      <div><div class="eyebrow">Panel del anfitrión</div><h1>Mis trivias</h1></div>
       <div class="spacer"></div>
+      <button class="secondary" id="tplBtn" title="Descarga un archivo de ejemplo para llenar en Excel">⬇ Plantilla de Excel</button>
+      <button class="secondary" id="importBtn">⬆ Importar Excel / CSV</button>
+      <button id="newBtn">＋ Nueva trivia</button>
     </div>
-    <div class="card">
-      <div class="row" style="margin-bottom:16px">
-        <div style="min-width:180px">
-          <label>Número de preguntas</label>
-          <select id="count">
-            <option value="5">5 preguntas</option>
-            <option value="10" selected>10 preguntas</option>
-            <option value="all">Todas las que edite</option>
-          </select>
-        </div>
-        <div style="min-width:180px">
-          <label>Segundos por pregunta</label>
-          <select id="time">
-            <option>10</option><option>15</option><option selected>20</option><option>30</option><option>45</option><option>60</option>
-          </select>
-        </div>
-        <div class="spacer"></div>
-        <button class="secondary" id="reset">Restaurar ejemplo</button>
-        <button class="secondary" id="add">+ Pregunta</button>
-      </div>
-      <p class="muted" style="margin-top:0">Escribe tus preguntas, sus 4 opciones y marca la correcta con el círculo. Se guardan automáticamente en este navegador.</p>
-      <div id="editor"></div>
-      <p id="setupErr" style="color:var(--bad);font-weight:700"></p>
-      <div class="row"><div class="spacer"></div><button class="big" id="create">Crear partida ▶</button></div>
-    </div>
+    <div id="quizGrid" class="qgrid"></div>
+    <p class="small muted" style="margin-top:28px">
+      Tus trivias se guardan en este navegador.
+      <button class="link" id="backupBtn">Descargar respaldo</button> ·
+      <button class="link" id="restoreBtn">Restaurar respaldo</button>
+    </p>
   </section>
 
-  <!-- 2. Sala de espera -->
-  <section id="lobby" class="wrap hidden">
-    <div class="row" style="align-items:stretch;gap:24px">
-      <div class="card" style="text-align:center;flex:0 0 340px">
-        <img id="qr" alt="Código QR" style="width:100%;max-width:300px">
-        <div class="muted" style="margin-top:8px">Escanea o entra a</div>
-        <div id="joinUrl" style="font-weight:800;word-break:break-all"></div>
-        <button class="secondary" id="copy" style="margin-top:10px">Copiar liga</button>
+  <!-- ============ EDITOR ============ -->
+  <section id="editor" class="wrap hidden" style="padding-bottom:120px">
+    <div class="row">
+      <button class="secondary" id="edBack">← Mis trivias</button>
+      <div class="spacer"></div>
+      <span id="saveState" class="saved"></span>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <div class="ed-grid">
+        <div><label for="edTitle">Nombre de la trivia</label><input id="edTitle" maxlength="80" placeholder="Ej. Repaso de Scrum"></div>
+        <div><label for="edTime">Tiempo por pregunta</label>
+          <select id="edTime"><option value="10">10 segundos</option><option value="15">15 segundos</option><option value="20">20 segundos</option><option value="30">30 segundos</option><option value="45">45 segundos</option><option value="60">60 segundos</option><option value="90">90 segundos</option><option value="120">2 minutos</option></select></div>
       </div>
-      <div style="flex:1;min-width:280px;display:flex;flex-direction:column;gap:16px">
-        <div>
-          <div class="light-muted">Código de la partida</div>
-          <div id="pinBig" style="font-size:72px;font-weight:900;letter-spacing:8px"></div>
+      <div style="margin-top:14px"><label for="edDesc">Descripción (opcional)</label><input id="edDesc" maxlength="160" placeholder="¿De qué trata esta trivia?"></div>
+    </div>
+    <div id="qList"></div>
+    <div class="row" style="margin-top:16px">
+      <button class="secondary" id="addQ">＋ Agregar pregunta</button>
+      <button class="secondary" id="edImport">⬆ Agregar desde Excel / CSV</button>
+    </div>
+    <div class="ed-foot"><div class="inner">
+      <span id="edStats"></span>
+      <div class="spacer"></div>
+      <button class="big" id="edPlay">▶ Jugar esta trivia</button>
+    </div></div>
+  </section>
+
+  <!-- ============ SALA DE ESPERA ============ -->
+  <section id="lobby" class="stage hidden">
+    <div class="lobby-grid">
+      <div class="card qrcard">
+        <img id="qr" alt="Código QR para unirse">
+        <div class="muted small" style="margin-top:10px;font-weight:700">Escanea con la cámara de tu celular</div>
+      </div>
+      <div>
+        <div class="eyebrow">Únete a la trivia</div>
+        <h1 class="title-xl" id="lbTitle"></h1>
+        <div class="joinbox">
+          <div class="light-muted" style="font-weight:600">Entra a <b id="joinHost" style="color:#fff"></b> e ingresa el código</div>
+          <div class="pin" id="pinBig"></div>
+          <div class="row" style="margin-top:12px">
+            <span class="small light-muted" id="joinUrl" style="word-break:break-all"></span>
+            <button class="ghost" id="copy" style="padding:8px 14px;font-size:14px">Copiar liga</button>
+          </div>
         </div>
         <div class="row">
           <span class="pill" id="playerCount">0 jugadores</span>
@@ -60,60 +160,106 @@
           <div class="spacer"></div>
           <button class="big" id="start" disabled>Comenzar ▶</button>
         </div>
-        <div id="players" class="row" style="gap:10px"></div>
-        <p class="light-muted" id="waiting">Esperando jugadores…</p>
       </div>
+    </div>
+    <div id="players" class="players"></div>
+    <p class="light-muted center-text" id="waiting" style="margin-top:22px">Esperando jugadores… comparte el QR o la liga.</p>
+  </section>
+
+  <!-- ============ LECTURA DE PREGUNTA ============ -->
+  <section id="intro" class="stage hidden">
+    <div class="intro-wrap">
+      <span class="pill orange" id="inNum"></span>
+      <div class="qtitle" id="inText"></div>
+      <img class="qimg hidden" id="inImg" alt="">
+      <div class="progress" style="width:min(520px,80%)"><div id="inBar"></div></div>
+      <div class="light-muted" style="font-weight:600">Lee la pregunta… las opciones aparecen en un momento</div>
     </div>
   </section>
 
-  <!-- 3. Pregunta -->
-  <section id="question" class="wrap hidden">
-    <div class="row" style="margin-bottom:12px">
-      <span class="pill" id="qNum"></span>
+  <!-- ============ PREGUNTA ============ -->
+  <section id="question" class="stage hidden">
+    <div class="row" style="margin-bottom:14px">
+      <span class="pill orange" id="qNum"></span>
       <div class="spacer"></div>
-      <span class="pill" id="answered">0 respuestas</span>
       <button class="ghost" id="skip">Cerrar pregunta</button>
     </div>
-    <div class="card" style="text-align:center;margin-bottom:20px">
-      <h1 id="qText" style="font-size:clamp(24px,3.5vw,40px)"></h1>
+    <div class="qtitle" id="qText"></div>
+    <div class="qmid">
+      <div class="ring" id="ring">
+        <svg viewBox="0 0 120 120"><circle class="bg" cx="60" cy="60" r="52"/><circle class="fg" id="ringFg" cx="60" cy="60" r="52" stroke-dasharray="326.7" stroke-dashoffset="0"/></svg>
+        <div class="num" id="ringNum">20</div>
+      </div>
+      <div><img class="qimg hidden" id="qImg" alt=""></div>
+      <div class="anscount"><b id="ansCount">0</b><span>respuestas</span></div>
     </div>
-    <div class="row" style="justify-content:center;margin-bottom:20px"><div class="timer" id="timer">20</div></div>
     <div class="grid-4" id="qOpts"></div>
   </section>
 
-  <!-- 4. Resultados de la pregunta -->
-  <section id="results" class="wrap hidden">
-    <div class="row" style="margin-bottom:12px">
-      <span class="pill" id="rNum"></span>
+  <!-- ============ RESULTADOS ============ -->
+  <section id="results" class="stage hidden">
+    <div class="row" style="margin-bottom:14px">
+      <span class="pill orange" id="rNum"></span>
       <div class="spacer"></div>
       <button class="big" id="toBoard">Ver marcador ▶</button>
     </div>
-    <div class="card" style="text-align:center;margin-bottom:20px"><h2 id="rText"></h2></div>
-    <div class="bars" id="bars" style="margin-bottom:20px"></div>
+    <div class="qtitle" id="rText" style="font-size:clamp(20px,2.6vw,32px)"></div>
+    <div class="bars" id="bars" style="margin:26px 0 18px"></div>
     <div class="grid-4" id="rOpts"></div>
   </section>
 
-  <!-- 5. Marcador acumulado -->
-  <section id="board" class="wrap hidden">
-    <div class="row" style="margin-bottom:16px">
-      <h1>Marcador</h1>
-      <span class="pill" id="bNum"></span>
+  <!-- ============ MARCADOR ============ -->
+  <section id="board" class="stage hidden">
+    <div class="row" style="margin-bottom:18px">
+      <div><div class="eyebrow">Marcador acumulado</div><h1 style="font-size:40px;margin:0" id="bNum"></h1></div>
       <div class="spacer"></div>
       <button class="big" id="next">Siguiente pregunta ▶</button>
     </div>
-    <ul class="board" id="boardList"></ul>
+    <ul class="board" id="boardList" style="max-width:900px;width:100%;margin:0 auto"></ul>
   </section>
 
-  <!-- 6. Final -->
-  <section id="final" class="wrap hidden" style="text-align:center">
-    <div class="brand">🏆 ¡Tenemos ganador!</div>
+  <!-- ============ FINAL ============ -->
+  <section id="final" class="stage hidden" style="text-align:center">
+    <div class="eyebrow" id="fnTitle"></div>
+    <div class="title-xl">¡Tenemos <span>ganador!</span></div>
     <div class="podium" id="podium"></div>
-    <div style="max-width:700px;margin:0 auto;text-align:left"><ul class="board" id="finalList"></ul></div>
-    <div style="margin-top:24px"><button class="big" id="again">Nueva partida</button></div>
+    <div style="max-width:760px;width:100%;margin:0 auto;text-align:left"><ul class="board" id="finalList"></ul></div>
+    <div class="row" style="justify-content:center;margin-top:24px">
+      <button class="ghost" id="csvBtn">⬇ Descargar resultados</button>
+      <button class="ghost" id="again">↻ Jugar de nuevo</button>
+      <button class="big" id="toDash">Mis trivias</button>
+    </div>
   </section>
+
+  <div class="controls hidden" id="gameControls">
+    <button class="ghost" id="endBtn" style="padding:8px 14px;font-size:13px">Terminar partida</button>
+  </div>
+  <div class="hint hidden" id="kbdHint"><span class="kbd">Espacio</span> avanzar · <span class="kbd">M</span> sonido · <span class="kbd">F</span> pantalla completa</div>
+
+  <!-- Modal: iniciar partida -->
+  <div class="modal-bg hidden" id="playModal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="pmTitle">
+      <div class="eyebrow">Iniciar partida</div>
+      <h2 id="pmTitle"></h2>
+      <div style="margin:16px 0"><label for="pmCount">¿Cuántas preguntas?</label><select id="pmCount"></select></div>
+      <div style="display:flex;flex-direction:column;gap:12px;margin-bottom:8px">
+        <label class="check"><input type="checkbox" id="pmShuffle"> Orden aleatorio de preguntas</label>
+        <label class="check"><input type="checkbox" id="pmMusic" checked> Música y efectos de sonido</label>
+      </div>
+      <p id="pmErr" style="color:var(--bad);font-weight:700;min-height:20px"></p>
+      <div class="row"><div class="spacer"></div><button class="secondary" id="pmCancel">Cancelar</button><button id="pmGo">Crear partida ▶</button></div>
+    </div>
+  </div>
+
+  <input type="file" id="fileIn" accept=".xlsx,.csv,.txt,.json" hidden>
+  <input type="file" id="imgIn" accept="image/*" hidden>
 
   <script src="/socket.io/socket.io.js"></script>
-  <script src="/questions.js"></script>
-  <script src="/host.js"></script>
+  <script src="/js/common.js"></script>
+  <script src="/js/audio.js"></script>
+  <script src="/js/store.js"></script>
+  <script src="/js/importer.js"></script>
+  <script src="/js/samples.js"></script>
+  <script src="/js/host.js"></script>
 </body>
 </html>
