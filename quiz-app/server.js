@@ -8,7 +8,7 @@ const express = require('express');
 const { Server } = require('socket.io');
 const QRCode = require('qrcode');
 
-const PORT = process.env.PORT || 3000;
+const PORT = process.env.PORT || 4000;
 const PUBLIC_URL = process.env.PUBLIC_URL || ''; // p. ej. https://mi-trivia.com
 
 const app = express();

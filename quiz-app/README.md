@@ -12,7 +12,7 @@ npm install
 npm start
 ```
 
-1. Abre `http://localhost:3000/host` en la computadora que vas a proyectar.
+1. Abre `http://localhost:4000/host` en la computadora que vas a proyectar.
 2. Edita las preguntas (vienen 10 de ejemplo), elige **5 o 10 preguntas** y los segundos por pregunta.
 3. Pulsa **Crear partida**: aparece el código QR, la liga y un código de 6 dígitos.
 4. Los jugadores escanean el QR (o abren la liga, o entran a `/` y escriben el código) y ponen su nombre.
@@ -33,10 +33,10 @@ npm start
 
 Los celulares deben poder llegar al servidor:
 
-- **Misma red Wi‑Fi**: abre el anfitrión con la IP de tu computadora, p. ej. `http://192.168.1.20:3000/host`
+- **Misma red Wi‑Fi**: abre el anfitrión con la IP de tu computadora, p. ej. `http://192.168.1.20:4000/host`
   (el QR usa la dirección con la que abriste la página).
 - **Por internet**: publica la app en un servicio como Render, Railway o Fly.io (`npm start`), o usa un túnel
-  (`npx localtunnel --port 3000`, ngrok, Cloudflare Tunnel). Si el QR sale con la dirección equivocada,
+  (`npx localtunnel --port 4000`, ngrok, Cloudflare Tunnel). Si el QR sale con la dirección equivocada,
   define `PUBLIC_URL`, p. ej. `PUBLIC_URL=https://mi-trivia.onrender.com npm start`.
 
 ## Detalles
