@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Trivia en Vivo · Anfitrión</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <!-- 1. Configuración -->
+  <section id="setup" class="wrap">
+    <div class="row" style="margin-bottom:16px">
+      <div class="brand" style="font-size:36px">Trivia <span>en Vivo</span></div>
+      <div class="spacer"></div>
+    </div>
+    <div class="card">
+      <div class="row" style="margin-bottom:16px">
+        <div style="min-width:180px">
+          <label>Número de preguntas</label>
+          <select id="count">
+            <option value="5">5 preguntas</option>
+            <option value="10" selected>10 preguntas</option>
+            <option value="all">Todas las que edite</option>
+          </select>
+        </div>
+        <div style="min-width:180px">
+          <label>Segundos por pregunta</label>
+          <select id="time">
+            <option>10</option><option>15</option><option selected>20</option><option>30</option><option>45</option><option>60</option>
+          </select>
+        </div>
+        <div class="spacer"></div>
+        <button class="secondary" id="reset">Restaurar ejemplo</button>
+        <button class="secondary" id="add">+ Pregunta</button>
+      </div>
+      <p class="muted" style="margin-top:0">Escribe tus preguntas, sus 4 opciones y marca la correcta con el círculo. Se guardan automáticamente en este navegador.</p>
+      <div id="editor"></div>
+      <p id="setupErr" style="color:var(--bad);font-weight:700"></p>
+      <div class="row"><div class="spacer"></div><button class="big" id="create">Crear partida ▶</button></div>
+    </div>
+  </section>
+
+  <!-- 2. Sala de espera -->
+  <section id="lobby" class="wrap hidden">
+    <div class="row" style="align-items:stretch;gap:24px">
+      <div class="card" style="text-align:center;flex:0 0 340px">
+        <img id="qr" alt="Código QR" style="width:100%;max-width:300px">
+        <div class="muted" style="margin-top:8px">Escanea o entra a</div>
+        <div id="joinUrl" style="font-weight:800;word-break:break-all"></div>
+        <button class="secondary" id="copy" style="margin-top:10px">Copiar liga</button>
+      </div>
+      <div style="flex:1;min-width:280px;display:flex;flex-direction:column;gap:16px">
+        <div>
+          <div class="light-muted">Código de la partida</div>
+          <div id="pinBig" style="font-size:72px;font-weight:900;letter-spacing:8px"></div>
+        </div>
+        <div class="row">
+          <span class="pill" id="playerCount">0 jugadores</span>
+          <span class="pill" id="qCount"></span>
+          <div class="spacer"></div>
+          <button class="big" id="start" disabled>Comenzar ▶</button>
+        </div>
+        <div id="players" class="row" style="gap:10px"></div>
+        <p class="light-muted" id="waiting">Esperando jugadores…</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. Pregunta -->
+  <section id="question" class="wrap hidden">
+    <div class="row" style="margin-bottom:12px">
+      <span class="pill" id="qNum"></span>
+      <div class="spacer"></div>
+      <span class="pill" id="answered">0 respuestas</span>
+      <button class="ghost" id="skip">Cerrar pregunta</button>
+    </div>
+    <div class="card" style="text-align:center;margin-bottom:20px">
+      <h1 id="qText" style="font-size:clamp(24px,3.5vw,40px)"></h1>
+    </div>
+    <div class="row" style="justify-content:center;margin-bottom:20px"><div class="timer" id="timer">20</div></div>
+    <div class="grid-4" id="qOpts"></div>
+  </section>
+
+  <!-- 4. Resultados de la pregunta -->
+  <section id="results" class="wrap hidden">
+    <div class="row" style="margin-bottom:12px">
+      <span class="pill" id="rNum"></span>
+      <div class="spacer"></div>
+      <button class="big" id="toBoard">Ver marcador ▶</button>
+    </div>
+    <div class="card" style="text-align:center;margin-bottom:20px"><h2 id="rText"></h2></div>
+    <div class="bars" id="bars" style="margin-bottom:20px"></div>
+    <div class="grid-4" id="rOpts"></div>
+  </section>
+
+  <!-- 5. Marcador acumulado -->
+  <section id="board" class="wrap hidden">
+    <div class="row" style="margin-bottom:16px">
+      <h1>Marcador</h1>
+      <span class="pill" id="bNum"></span>
+      <div class="spacer"></div>
+      <button class="big" id="next">Siguiente pregunta ▶</button>
+    </div>
+    <ul class="board" id="boardList"></ul>
+  </section>
+
+  <!-- 6. Final -->
+  <section id="final" class="wrap hidden" style="text-align:center">
+    <div class="brand">🏆 ¡Tenemos ganador!</div>
+    <div class="podium" id="podium"></div>
+    <div style="max-width:700px;margin:0 auto;text-align:left"><ul class="board" id="finalList"></ul></div>
+    <div style="margin-top:24px"><button class="big" id="again">Nueva partida</button></div>
+  </section>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/questions.js"></script>
+  <script src="/host.js"></script>
+</body>
+</html>

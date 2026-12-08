@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <title>Trivia en Vivo · Jugar</title>
+  <link rel="stylesheet" href="/style.css">
+  <style>
+    .answers { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; max-width: 720px; }
+    .answers .opt { min-height: 110px; font-size: 18px; justify-content: flex-start; border: 0; }
+    @media (max-width: 520px) { .answers { grid-template-columns: 1fr; } .answers .opt { min-height: 72px; } }
+    .topbar { position: fixed; top: 0; left: 0; right: 0; display: flex; justify-content: space-between; padding: 10px 16px; background: rgba(0,0,0,.25); font-weight: 700; z-index: 2; }
+    .big-emoji { font-size: 80px; line-height: 1; }
+    .result-ok { background: var(--ok) !important; }
+    .result-bad { background: var(--bad) !important; }
+  </style>
+</head>
+<body>
+  <div class="topbar hidden" id="topbar"><span id="meName"></span><span id="meScore">0 pts</span></div>
+
+  <!-- Unirse -->
+  <section id="join" class="center">
+    <div class="brand">Trivia <span>en Vivo</span></div>
+    <form class="card" id="joinForm" style="width:100%;max-width:380px;display:flex;flex-direction:column;gap:12px">
+      <input id="pin" inputmode="numeric" maxlength="6" placeholder="Código de la partida" style="text-align:center;font-size:22px;font-weight:800;letter-spacing:4px" required>
+      <input id="name" maxlength="20" placeholder="Tu nombre o apodo" style="text-align:center;font-size:20px" required autocomplete="nickname">
+      <button class="big" type="submit">¡Entrar!</button>
+      <div id="joinErr" style="color:var(--bad);font-weight:700"></div>
+    </form>
+  </section>
+
+  <!-- Esperando -->
+  <section id="wait" class="center hidden">
+    <div class="big-emoji">⏳</div>
+    <h2 id="waitTitle">¡Ya estás dentro!</h2>
+    <p class="light-muted" id="waitMsg">Mira la pantalla principal. El juego empezará pronto.</p>
+  </section>
+
+  <!-- Contestar -->
+  <section id="answer" class="center hidden" style="padding-top:60px">
+    <span class="pill" id="aNum"></span>
+    <h2 id="aText" style="max-width:720px"></h2>
+    <div class="progress" style="width:100%;max-width:720px"><div id="aBar"></div></div>
+    <div class="answers" id="aOpts"></div>
+  </section>
+
+  <!-- Resultado individual -->
+  <section id="feedback" class="center hidden">
+    <div class="big-emoji" id="fEmoji"></div>
+    <h1 id="fTitle"></h1>
+    <div class="pill" id="fPoints" style="font-size:22px"></div>
+    <p id="fCorrect" class="light-muted"></p>
+    <p id="fRank" style="font-size:20px;font-weight:700"></p>
+    <p class="light-muted" id="fNext"></p>
+  </section>
+
+  <!-- Final -->
+  <section id="final" class="center hidden">
+    <div class="big-emoji" id="endEmoji">🏆</div>
+    <h1 id="endTitle"></h1>
+    <p id="endScore" style="font-size:22px;font-weight:700"></p>
+    <ul class="board" id="endPodium" style="width:100%;max-width:420px"></ul>
+    <a class="btn" href="/">Salir</a>
+  </section>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/play.js"></script>
+</body>
+</html>

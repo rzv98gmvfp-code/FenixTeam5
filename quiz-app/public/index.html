@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Trivia en Vivo</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="center">
+    <div class="brand">Trivia <span>en Vivo</span></div>
+    <p class="light-muted">Únete con el código que aparece en pantalla</p>
+    <form class="card" id="f" style="width:100%;max-width:380px;display:flex;flex-direction:column;gap:12px">
+      <input id="pin" inputmode="numeric" maxlength="6" placeholder="Código de la partida" style="text-align:center;font-size:24px;font-weight:800;letter-spacing:4px" required>
+      <button class="big" type="submit">Entrar</button>
+    </form>
+    <p class="light-muted">¿Vas a dirigir el juego? <a class="btn" href="/host" style="margin-left:8px">Crear partida</a></p>
+  </div>
+  <script>
+    document.getElementById('f').addEventListener('submit', e => {
+      e.preventDefault();
+      const pin = document.getElementById('pin').value.replace(/\D/g, '');
+      if (pin) location.href = '/play/' + pin;
+    });
+  </script>
+</body>
+</html>
