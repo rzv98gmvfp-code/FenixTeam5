@@ -24,6 +24,28 @@ const server = http.createServer(app);
 const io = new Server(server, { maxHttpBufferSize: 5 * 1024 * 1024 });
 
 const PUB = path.join(__dirname, 'public');
+// Dominio oficial: el dominio temporal de Hostinger redirige a PUBLIC_URL
+const CANONICAL = (() => { try { return PUBLIC_URL ? new URL(PUBLIC_URL).host : ''; } catch { return ''; } })();
+app.use((req, res, next) => {
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+  if (CANONICAL && host && host !== CANONICAL && host.endsWith('.hostingersite.com') && req.method === 'GET' && !req.path.startsWith('/api/') && !req.path.startsWith('/socket.io')) {
+    return res.redirect(301, PUBLIC_URL.replace(/\/$/, '') + req.originalUrl);
+  }
+  next();
+});
+
+// El panel de administración de Dojo Evolve puede leer las métricas (con la sesión del administrador)
+const CORS_ORIGINS = (process.env.CORS_ORIGINS || 'https://dojoevolve.com,https://www.dojoevolve.com').split(',').map(s => s.trim()).filter(Boolean);
+app.use(['/api/me', '/api/admin/stats'], (req, res, next) => {
+  const origin = req.headers.origin;
+  if (origin && CORS_ORIGINS.includes(origin)) {
+    res.set({ 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Credentials': 'true', 'Access-Control-Allow-Methods': 'GET', Vary: 'Origin' });
+    if (req.method === 'OPTIONS') return res.status(204).end();
+  }
+  if (req.method !== 'GET' && req.method !== 'OPTIONS' && origin && CORS_ORIGINS.includes(origin)) return res.status(405).end();
+  next();
+});
+
 // Notificaciones de dLocal Go: cuerpo crudo para validar la firma
 app.post('/api/billing/dlocal/notify', express.raw({ type: '*/*', limit: '256kb' }), api.dlocalNotify);
 app.use('/api', api.router);

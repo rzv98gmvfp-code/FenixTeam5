@@ -4,7 +4,7 @@ Juego de preguntas en tiempo real con la identidad de Dojo Evolve: el anfitrión
 participantes se unen desde su celular **escaneando un código QR o abriendo una liga**, contestan preguntas de
 **4 opciones** y se lleva un **marcador acumulado** hasta conocer al ganador.
 
-Publicada en: https://tasteful-chocolate-hare-52.hostingersite.com/host
+Publicada en: https://incognito.dojoevolve.com/host
 
 ## Novedades
 
