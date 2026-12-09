@@ -608,7 +608,7 @@ function activityCount(a) {
   if (a.type === 'qa') $('acMod').textContent = a.pendingCount ? `🛡 Moderar · ${a.pendingCount} pendiente${a.pendingCount === 1 ? '' : 's'}` : '🛡 Moderar';
   else $('acMod').textContent = '🛡 Moderar';
 }
-const pct = (n, d) => d ? Math.round((100 * n) / d) : 0;
+const pctOf = (n, d) => d ? Math.round((100 * n) / d) : 0;
 
 function renderWordcloud(words) {
   if (!words.length) return '<div class="ac-empty">Las palabras aparecerán aquí conforme lleguen…</div>';
@@ -626,7 +626,7 @@ function renderActivityBody(a) {
   if (a.type === 'wordcloud') return renderWordcloud(a.words);
   if (a.type === 'poll') {
     const max = Math.max(1, ...a.counts);
-    return `<div class="hbars">${a.options.map((o, i) => hbar(esc(o), a.counts[i], (a.counts[i] / max) * 100, `<b>${a.counts[i]}</b> · ${pct(a.counts[i], a.votes)}%`, a.counts[i] === max && a.votes ? 'lead' : '')).join('')}</div>`;
+    return `<div class="hbars">${a.options.map((o, i) => hbar(esc(o), a.counts[i], (a.counts[i] / max) * 100, `<b>${a.counts[i]}</b> · ${pctOf(a.counts[i], a.votes)}%`, a.counts[i] === max && a.votes ? 'lead' : '')).join('')}</div>`;
   }
   if (a.type === 'ranking') {
     if (!a.voters) return '<div class="ac-empty">El ranking aparecerá en cuanto lleguen las primeras respuestas…</div>';
@@ -637,7 +637,7 @@ function renderActivityBody(a) {
     const total = a.totals.reduce((x, y) => x + y, 0);
     const rows = a.options.map((o, i) => ({ o, v: a.totals[i] })).sort((x, y) => y.v - x.v);
     const max = Math.max(1, ...a.totals);
-    return `<div class="hbars">${rows.map((r, i) => hbar(esc(r.o), r.v, (r.v / max) * 100, `<b>${fmt(r.v)}</b> pts · ${pct(r.v, total)}%`, i === 0 && r.v ? 'lead' : '')).join('')}</div>`;
+    return `<div class="hbars">${rows.map((r, i) => hbar(esc(r.o), r.v, (r.v / max) * 100, `<b>${fmt(r.v)}</b> pts · ${pctOf(r.v, total)}%`, i === 0 && r.v ? 'lead' : '')).join('')}</div>`;
   }
   if (a.type === 'open') {
     if (!a.answers.length) return '<div class="ac-empty">Las respuestas aparecerán aquí…</div>';
