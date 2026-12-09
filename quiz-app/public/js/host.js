@@ -26,7 +26,7 @@ function show(id) {
   for (const s of document.querySelectorAll('body > section')) s.classList.toggle('hidden', s.id !== id);
   const inGame = GAME_SCREENS.includes(id);
   document.body.classList.toggle('light', !inGame);
-  $('logo').src = inGame ? '/img/logo_dojo_blanco.png' : '/img/logo_dojo.png';
+  $('logo').src = inGame ? '/img/dojo_mark_blanco.png' : '/img/dojo_mark.png';
   $('gameTools').classList.toggle('hidden', !inGame);
   $('gameControls').classList.toggle('hidden', !inGame || id === 'final');
   $('kbdHint').classList.toggle('hidden', !inGame);

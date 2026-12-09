@@ -32,7 +32,7 @@ function layout({ base, title, intro, button, url, outro }) {
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F4F4F4;padding:28px 12px"><tr><td align="center">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:16px;overflow:hidden">
       <tr><td style="background:#0B1628;padding:22px 28px">
-        <img src="${base}/img/logo_dojo_blanco.png" alt="Dojo Evolve" height="44" style="display:block;height:44px">
+        <img src="${base}/img/dojo_mark_blanco.png" alt="Dojo Evolve" height="44" style="display:block;height:44px">
       </td></tr>
       <tr><td style="height:5px;background:#F57400;font-size:0;line-height:0">&nbsp;</td></tr>
       <tr><td style="padding:30px 28px 8px">

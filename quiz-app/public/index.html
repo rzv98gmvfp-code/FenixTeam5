@@ -2,45 +2,86 @@
 <html lang="es">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0B1628">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#111111">
+  <meta name="description" content="Únete a una sesión de Incognito con el código que aparece en la pantalla: trivias, nubes de palabras, votaciones y preguntas en vivo de Dojo Evolve.">
   <title>Incognito · Dojo Evolve</title>
-  <link rel="icon" href="/img/logo_dojo.png">
+  <link rel="icon" href="/img/dojo_mark.png">
   <link rel="stylesheet" href="/style.css">
+  <style>
+    .home { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
+    .home .appbar { padding: 16px 24px; }
+    .home .appbar a.fac { color: rgba(255,255,255,.8); text-decoration: none; font-weight: 600; font-size: 14px; border: 1px solid rgba(255,255,255,.25); padding: 9px 14px; border-radius: 6px; }
+    .home .appbar a.fac:hover { border-color: #fff; color: #fff; }
+    .hero { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px 20px 32px; gap: 18px; }
+    .hero h1 { font-size: clamp(40px, 7vw, 72px); line-height: 1; margin: 6px 0 0; }
+    .hero h1 span { color: var(--orange); }
+    .hero .lead { color: rgba(255,255,255,.72); font-size: 17px; max-width: 440px; margin: 0; }
+    .pinbox { width: 100%; max-width: 420px; background: #fff; border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 12px; box-shadow: var(--shadow); }
+    .pinbox label { text-align: left; color: var(--muted); font-weight: 600; margin: 0; }
+    .pinbox input { text-align: center; font-size: 36px; font-weight: 800; letter-spacing: .18em; padding: 14px 10px; border: 1.5px solid var(--line); }
+    .pinbox input::placeholder { color: #D8CFC9; }
+    .pinbox button { font-size: 19px; padding: 16px; }
+    .pinbox .err { color: var(--bad); font-weight: 700; font-size: 14px; margin: 0; }
+    .pinbox .err:empty { display: none; }
+    .steps { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-top: 6px; }
+    .steps span { display: inline-flex; align-items: center; gap: 8px; color: rgba(255,255,255,.7); font-size: 13px; font-weight: 600; }
+    .steps b { width: 22px; height: 22px; border-radius: 50%; border: 1px solid rgba(245,116,0,.7); color: var(--orange); display: grid; place-items: center; font-size: 12px; }
+    .steps i { width: 18px; height: 1px; background: rgba(255,255,255,.2); }
+    .foot { text-align: center; padding: 18px; font-size: 12px; color: rgba(255,255,255,.5); }
+    .foot a { color: rgba(255,255,255,.75); text-decoration: none; }
+    .foot a:hover { color: var(--orange); }
+    @media (max-width: 560px) { .steps i { display: none; } .steps { flex-direction: column; align-items: center; } .home .appbar a.fac span { display: none; } }
+  </style>
 </head>
 <body>
-  <div class="center">
-    <img src="/img/logo_dojo_blanco.png" alt="Dojo Evolve" style="width:110px">
-    <div>
-      <div class="eyebrow">Dojo Evolve</div>
-      <div class="title-xl">Incognito</div>
-      <p class="light-muted" style="margin:8px 0 0">Trivias y actividades en vivo de <span class="accent">Dojo Evolve</span></p>
-    </div>
-    <p class="light-muted" style="margin:0">Escribe el código que aparece en la pantalla principal</p>
-    <form class="card" id="f" style="width:100%;max-width:380px;display:flex;flex-direction:column;gap:12px">
-      <input id="pin" inputmode="numeric" maxlength="7" placeholder="123 456" aria-label="Código de la partida" style="text-align:center;font-size:28px;font-weight:800;letter-spacing:6px" required>
-      <button class="big" type="submit">Entrar</button>
-    </form>
-    <div class="card" style="width:100%;max-width:560px;text-align:left;margin-top:10px">
-      <div class="eyebrow">¿Vas a dirigir el juego?</div>
-      <h2 style="color:var(--navy);margin:6px 0 4px">Trivias, nubes de palabras, votaciones y Q&amp;A para tu equipo, clase o evento</h2>
-      <p class="muted" style="margin:0 0 14px">Los jugadores entran gratis con el código o el QR. Tú eliges el plan:</p>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;color:var(--navy);font-size:14px">
-        <div style="border:1px solid var(--line);border-radius:12px;padding:14px"><b>Básico · $0</b><br><span class="muted">3 trivias, 10 preguntas, 15 jugadores</span></div>
-        <div style="border:2px solid var(--orange);border-radius:12px;padding:14px"><b>Pro · $<span id="price">100</span> MXN/mes</b><br><span class="muted">Excel, imágenes, 150 jugadores, historial y plantillas Pro</span></div>
+  <div class="home">
+    <header class="appbar">
+      <img class="logo" src="/img/dojo_mark_blanco.png" alt="Dojo Evolve">
+      <div class="name">Incognito<small>Dojo Evolve</small></div>
+      <div class="spacer"></div>
+      <a class="fac" href="/login?next=%2Fhost"><span>¿Diriges la sesión? </span>Iniciar sesión →</a>
+    </header>
+
+    <main class="hero">
+      <div class="eyebrow">Trivias y actividades en vivo</div>
+      <h1>Únete a la <span>sesión</span></h1>
+      <p class="lead">Escribe el código de 6 dígitos que aparece en la pantalla principal.</p>
+      <form class="pinbox" id="f" autocomplete="off" novalidate>
+        <label for="pin">Código de la sesión</label>
+        <input id="pin" inputmode="numeric" maxlength="7" placeholder="123 456" aria-describedby="err" autofocus>
+        <button type="submit" id="go" disabled>Entrar</button>
+        <p class="err" id="err" role="alert"></p>
+      </form>
+      <div class="steps" aria-label="Cómo funciona">
+        <span><b>1</b>Escribe el código o escanea el QR</span><i></i>
+        <span><b>2</b>Elige tu nombre y avatar</span><i></i>
+        <span><b>3</b>Participa desde tu celular</span>
       </div>
-      <div class="row" style="margin-top:16px">
-        <a class="btn" href="/login?modo=registro">Crear cuenta gratis</a>
-        <a href="/login" style="color:var(--orange);font-weight:700">Ya tengo cuenta →</a>
-      </div>
-    </div>
+    </main>
+
+    <footer class="foot">Incognito es una aplicación de <a href="https://dojoevolve.com/recursos" target="_blank" rel="noopener">Dojo Evolve</a></footer>
   </div>
   <script>
-    fetch('/api/public/plans').then(r => r.json()).then(p => { document.getElementById('price').textContent = p.price; }).catch(() => {});
+    const pinEl = document.getElementById('pin'), go = document.getElementById('go'), err = document.getElementById('err');
+    const digits = v => String(v || '').replace(/\D/g, '').slice(0, 6);
+    function sync() {
+      const d = digits(pinEl.value);
+      const shown = d.length > 3 ? d.slice(0, 3) + ' ' + d.slice(3) : d;
+      if (pinEl.value !== shown) pinEl.value = shown;
+      go.disabled = d.length !== 6;
+      err.textContent = '';
+    }
+    pinEl.addEventListener('input', sync);
+    // Código desde la liga (?pin=123456 o ?codigo=123456)
+    const qp = new URLSearchParams(location.search);
+    const pre = digits(qp.get('pin') || qp.get('codigo'));
+    if (pre) { pinEl.value = pre; sync(); }
     document.getElementById('f').addEventListener('submit', e => {
       e.preventDefault();
-      const pin = document.getElementById('pin').value.replace(/\D/g, '');
-      if (pin.length === 6) location.href = '/play/' + pin;
+      const d = digits(pinEl.value);
+      if (d.length !== 6) { err.textContent = 'El código tiene 6 dígitos.'; pinEl.focus(); return; }
+      location.href = '/play/' + d;
     });
   </script>
 </body>
