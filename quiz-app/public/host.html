@@ -144,6 +144,29 @@
       .qmid { grid-template-columns: 100px 1fr 100px; }
       .hint { display: none; }
     }
+    /* Encabezado en móvil: logo + cuenta arriba, secciones en una fila deslizable abajo */
+    @media (max-width: 760px) {
+      .appbar { flex-wrap: wrap; gap: 10px 10px; }
+      .appbar .logo { height: 32px; }
+      .appbar .name { font-size: 19px; white-space: nowrap; }
+      .appbar .name small { letter-spacing: .16em; white-space: nowrap; }
+      .appbar .nav { order: 10; flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; margin: 0 -14px; padding: 0 14px; gap: 6px; }
+      .appbar .nav::-webkit-scrollbar { display: none; }
+      .appbar .nav button { flex: 0 0 auto; white-space: nowrap; padding: 8px 13px; background: var(--gray); }
+      .appbar .nav button.on { background: var(--navy); }
+      .appbar .nav button.admin-tab.on { background: var(--orange-logo); }
+      .userchip { padding: 4px 10px 4px 4px; font-size: 13px; gap: 6px; min-width: 0; }
+      .userchip .av { width: 26px; height: 26px; font-size: 15px; }
+      #ucName { max-width: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .planbadge { font-size: 10px; padding: 3px 7px; white-space: nowrap; }
+      #gameTools { gap: 4px; }
+      #fsBtn { display: none; }
+      #gameTools .icon { padding: 6px 8px; }
+    }
+    @media (max-width: 420px) {
+      #ucName { display: none; }
+      .appbar .name { font-size: 17px; }
+    }
   </style>
 </head>
 <body class="light">

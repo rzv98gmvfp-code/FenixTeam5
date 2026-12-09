@@ -5,6 +5,31 @@ window.Sound = (() => {
   let muted = localStorage.getItem(KEY) === '1';
   let seq = null; // secuenciador de música activo
 
+  // iPhone/iPad: con el interruptor de silencio activo, Safari calla el Web Audio.
+  // Declarar la sesión como "playback" hace que suene como un video (iOS 17+).
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+
+  // Respaldo para iOS anteriores: un <audio> silencioso en bucle cambia la sesión a "playback".
+  let silentEl = null;
+  function silentWav() {
+    const n = 4410, b = new ArrayBuffer(44 + n * 2), v = new DataView(b);
+    const w = (o, str) => { for (let i = 0; i < str.length; i++) v.setUint8(o + i, str.charCodeAt(i)); };
+    w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt ');
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, 44100, true); v.setUint32(28, 88200, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+    w(36, 'data'); v.setUint32(40, n * 2, true);
+    return URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
+  }
+  function unlockSilentAudio() {
+    if (navigator.audioSession || silentEl) return;
+    const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    if (!isIOS) return;
+    silentEl = document.createElement('audio');
+    silentEl.setAttribute('playsinline', ''); silentEl.setAttribute('x-webkit-airplay', 'deny');
+    silentEl.loop = true; silentEl.preload = 'auto'; silentEl.src = silentWav();
+    const p = silentEl.play(); if (p && p.catch) p.catch(() => { silentEl = null; });
+  }
+
   function init() {
     if (!ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
@@ -18,11 +43,26 @@ window.Sound = (() => {
       const d = noiseBuf.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     }
-    if (ctx.state === 'suspended') ctx.resume();
+    // "interrupted" ocurre en iOS tras una llamada o al volver de otra app
+    if (ctx.state !== 'running') { const r = ctx.resume(); if (r && r.catch) r.catch(() => {}); }
     return true;
   }
-  // Desbloquea el audio con la primera interacción (requisito de los navegadores)
-  ['pointerdown', 'keydown', 'touchstart'].forEach(ev => addEventListener(ev, () => init(), { once: false, passive: true }));
+  // Desbloquea el audio con una interacción real. iOS solo acepta touchend/click
+  // (no touchstart) y exige reproducir algo dentro del mismo gesto.
+  let unlocked = false;
+  function unlock() {
+    if (!init()) return;
+    unlockSilentAudio();
+    if (!unlocked) {
+      const src = ctx.createBufferSource();
+      src.buffer = ctx.createBuffer(1, 1, 22050);
+      src.connect(ctx.destination); src.start(0);
+    }
+    if (ctx.state === 'running') unlocked = true;
+  }
+  ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'].forEach(ev => addEventListener(ev, unlock, { capture: true, passive: true }));
+  // Al volver a la pestaña, reactiva el contexto si el sistema lo pausó
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); });
 
   const hz = n => 440 * Math.pow(2, (n - 69) / 12); // MIDI → Hz
 
