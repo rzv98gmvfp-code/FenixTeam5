@@ -4,6 +4,7 @@
 // También hay actividades sin puntaje: nube de palabras, votación, ranking,
 // reparto de 100 puntos, respuestas abiertas y preguntas anónimas (Q&A).
 const path = require('path');
+const fs = require('fs');
 const http = require('http');
 const crypto = require('crypto');
 const express = require('express');
@@ -52,13 +53,38 @@ app.use(['/api/me', '/api/admin/stats', '/api/public/plans'], (req, res, next) =
 // Notificaciones de dLocal Go: cuerpo crudo para validar la firma
 app.post('/api/billing/dlocal/notify', express.raw({ type: '*/*', limit: '256kb' }), api.dlocalNotify);
 app.use('/api', api.router);
-app.use(express.static(PUB, { maxAge: '1h' }));
-app.get('/', (req, res) => res.sendFile(path.join(PUB, 'index.html')));
-app.get('/login', (req, res) => res.sendFile(path.join(PUB, 'login.html')));
-app.get('/host', (req, res) => res.sendFile(path.join(PUB, 'host.html')));
-app.get('/play', (req, res) => res.sendFile(path.join(PUB, 'play.html')));
-app.get('/play/:pin', (req, res) => res.sendFile(path.join(PUB, 'play.html')));
-app.get('/moderar', (req, res) => res.sendFile(path.join(PUB, 'moderar.html')));
+// Versión de los archivos (cambia en cada despliegue): las páginas piden /js y /style.css con ?v=
+// para que ningún caché (navegador o CDN) mezcle archivos de una versión anterior.
+const ASSET_VERSION = (() => {
+  const h = crypto.createHash('sha1');
+  const walk = dir => {
+    for (const f of fs.readdirSync(dir, { withFileTypes: true }).sort((x, y) => x.name.localeCompare(y.name))) {
+      const full = path.join(dir, f.name);
+      if (f.isDirectory()) walk(full); else if (/\.(js|css)$/.test(f.name)) h.update(f.name).update(fs.readFileSync(full));
+    }
+  };
+  walk(PUB);
+  return h.digest('hex').slice(0, 10);
+})();
+const pageCache = new Map();
+function sendPage(file) {
+  return (req, res) => {
+    let html = pageCache.get(file);
+    if (!html) {
+      html = fs.readFileSync(path.join(PUB, file), 'utf8')
+        .replace(/(src|href)="(\/js\/[\w.-]+\.js|\/style\.css)"/g, `$1="$2?v=${ASSET_VERSION}"`);
+      pageCache.set(file, html);
+    }
+    res.set('Cache-Control', 'no-cache').type('html').send(html);
+  };
+}
+app.get('/', sendPage('index.html'));
+app.get('/login', sendPage('login.html'));
+app.get('/host', sendPage('host.html'));
+app.get('/play', sendPage('play.html'));
+app.get('/play/:pin', sendPage('play.html'));
+app.get('/moderar', sendPage('moderar.html'));
+app.use(express.static(PUB, { maxAge: '1h', index: false }));
 
 /** @type {Map<string, any>} */
 const games = new Map();
