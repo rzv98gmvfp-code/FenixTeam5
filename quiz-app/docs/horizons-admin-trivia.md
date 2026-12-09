@@ -27,3 +27,23 @@ Contenido de la página:
   Y un enlace "Ver todo en Trivia →" a https://incognito.dojoevolve.com/host#admin.
 
 Textos en español de México. Usa los colores de marca ya existentes del sitio.
+
+---
+
+## Opción sin asistente (editar el código a mano en Horizons)
+
+1. Crea el archivo `src/pages/admin/AdminTriviaPage.jsx` con el contenido de `docs/horizons/AdminTriviaPage.jsx`.
+2. En el archivo de rutas (normalmente `src/App.jsx`), junto a las demás rutas `/admin/...` y dentro de la misma protección de administrador:
+   ```jsx
+   import AdminTriviaPage from '@/pages/admin/AdminTriviaPage';
+   // ...
+   <Route path="/admin/trivia" element={<AdminTriviaPage />} />
+   ```
+   (Si las rutas de admin están anidadas bajo `/admin`, usa `path="trivia"`.)
+3. En el menú del admin (el archivo que define los grupos "Contenido y comunidad", etc.), después de Comunidad:
+   ```jsx
+   import { Gamepad2 } from 'lucide-react';
+   { path: '/admin/trivia', label: 'Trivia en Vivo', icon: Gamepad2 },
+   ```
+   y agrega `'/admin/trivia'` a `nav_order` después de `'/admin/comunidad'`.
+4. Guarda **sin publicar**: así queda como borrador.
