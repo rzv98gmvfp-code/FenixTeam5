@@ -48,6 +48,10 @@ Los anfitriones crean una cuenta en `/login`; los jugadores siguen entrando sin 
 | `PUBLIC_URL` | URL pública del sitio (para el QR y las ligas de pago) |
 | `DLOCAL_API_KEY`, `DLOCAL_SECRET_KEY` | Llaves de dLocal Go (Conexiones → API) |
 | `DLOCAL_ENV` | `sandbox` para pruebas o `production` para cobros reales |
+| `APP_SECRET` | Llave para cifrar las llaves de dLocal Go guardadas desde el panel |
+| `MAIL_API_TOKEN`, `MAIL_MAILBOX_ID`, `MAIL_FROM_NAME` | Envío de correos con la Mail API de Hostinger (confirmación de correo, recuperar contraseña, bienvenida a Pro) |
+
+Las llaves de dLocal Go también se pueden capturar en *Administración → Precio y dLocal Go*: se prueban contra dLocal Go y se guardan cifradas.
 
 ## Cómo usarla
 

@@ -27,8 +27,10 @@
         <button type="button" id="tReg" role="tab">Crear cuenta</button>
       </div>
       <div class="reg hidden"><label for="name">Tu nombre</label><input id="name" autocomplete="name" maxlength="80"></div>
-      <div><label for="email">Correo</label><input id="email" type="email" autocomplete="email" maxlength="190" required></div>
-      <div><label for="pw">Contraseña</label><input id="pw" type="password" autocomplete="current-password" minlength="8" required></div>
+      <div class="m-title hidden" id="mTitle"><h2 style="color:var(--navy);margin:0 0 4px" id="mH"></h2><p class="muted small" style="margin:0" id="mP"></p></div>
+      <div id="emailBox"><label for="email">Correo</label><input id="email" type="email" autocomplete="email" maxlength="190" required></div>
+      <div id="pwBox"><label for="pw" id="pwLabel">Contraseña</label><input id="pw" type="password" autocomplete="current-password" minlength="8" required></div>
+      <div id="pw2Box" class="hidden"><label for="pw2">Repite la nueva contraseña</label><input id="pw2" type="password" autocomplete="new-password" minlength="8"></div>
       <div class="reg hidden"><label for="org">Empresa u organización (opcional)</label><input id="org" autocomplete="organization" maxlength="120"></div>
       <ul class="perks reg hidden" id="perks">
         <li>Gratis para siempre con el plan Básico</li>
@@ -36,7 +38,10 @@
         <li>Los jugadores entran sin cuenta, solo con el código</li>
       </ul>
       <p class="err" id="err" role="alert"></p>
+      <p class="ok hidden" id="okMsg" role="status" style="color:var(--ok);font-weight:700;margin:0"></p>
       <button class="big" type="submit" id="go">Entrar</button>
+      <button type="button" class="link" id="forgotLink" style="align-self:center">¿Olvidaste tu contraseña?</button>
+      <button type="button" class="link hidden" id="backLink" style="align-self:center">← Volver a iniciar sesión</button>
     </form>
     <p class="light-muted small">¿Vas a jugar? <a href="/" style="color:var(--orange);font-weight:700">Ingresa el código de la partida →</a></p>
   </div>
@@ -44,33 +49,62 @@
   <script>
     const next = new URLSearchParams(location.search).get('next');
     const dest = next && next.startsWith('/') && !next.startsWith('//') ? next : '/host';
-    let mode = new URLSearchParams(location.search).get('modo') === 'registro' ? 'reg' : 'login';
+    const qs = new URLSearchParams(location.search);
+    const resetToken = qs.get('reset');
+    let mode = resetToken ? 'reset' : qs.get('modo') === 'registro' ? 'reg' : 'login';
     function setMode(m) {
       mode = m;
+      const auth = m === 'login' || m === 'reg';
+      document.querySelector('.tabs').classList.toggle('hidden', !auth);
       $('tLogin').classList.toggle('on', m === 'login');
       $('tReg').classList.toggle('on', m === 'reg');
       document.querySelectorAll('.reg').forEach(e => e.classList.toggle('hidden', m !== 'reg'));
-      $('go').textContent = m === 'reg' ? 'Crear mi cuenta' : 'Entrar';
-      $('pw').autocomplete = m === 'reg' ? 'new-password' : 'current-password';
-      $('err').textContent = '';
-      (m === 'reg' ? $('name') : $('email')).focus();
+      $('mTitle').classList.toggle('hidden', auth);
+      $('emailBox').classList.toggle('hidden', m === 'reset');
+      $('pwBox').classList.toggle('hidden', m === 'forgot');
+      $('pw2Box').classList.toggle('hidden', m !== 'reset');
+      $('forgotLink').classList.toggle('hidden', m !== 'login');
+      $('backLink').classList.toggle('hidden', auth);
+      $('pwLabel').textContent = m === 'reset' ? 'Nueva contraseña (mínimo 8 caracteres)' : 'Contraseña';
+      if (m === 'forgot') { $('mH').textContent = 'Recupera tu contraseña'; $('mP').textContent = 'Escribe el correo de tu cuenta y te enviaremos una liga para crear una nueva.'; }
+      if (m === 'reset') { $('mH').textContent = 'Crea tu nueva contraseña'; $('mP').textContent = 'Por seguridad se cerrará la sesión en tus otros dispositivos.'; }
+      $('go').textContent = { reg: 'Crear mi cuenta', login: 'Entrar', forgot: 'Enviarme la liga', reset: 'Guardar y entrar' }[m];
+      $('pw').autocomplete = m === 'login' ? 'current-password' : 'new-password';
+      $('err').textContent = ''; $('okMsg').classList.add('hidden'); $('go').disabled = false;
+      (m === 'reg' ? $('name') : m === 'reset' ? $('pw') : $('email')).focus();
     }
     $('tLogin').onclick = () => setMode('login');
     $('tReg').onclick = () => setMode('reg');
+    $('forgotLink').onclick = () => setMode('forgot');
+    $('backLink').onclick = () => { history.replaceState(null, '', '/login'); setMode('login'); };
     setMode(mode);
+    if (qs.get('verificado') === 'error') $('err').textContent = 'La liga de confirmación ya no es válida. Entra a tu cuenta y pide una nueva.';
     fetch('/api/public/plans').then(r => r.json()).then(p => {
       $('trialPerk').textContent = p.trialDays > 0 ? `${p.trialDays} días de Pro incluidos para probar todo` : `Pro por $${p.price} ${p.currency} al mes cuando lo necesites`;
     }).catch(() => {});
-    fetch('/api/me').then(r => r.json()).then(r => { if (r.user) location.replace(dest); }).catch(() => {});
+    if (mode !== 'reset') fetch('/api/me').then(r => r.json()).then(r => { if (r.user) location.replace(dest); }).catch(() => {});
     $('f').addEventListener('submit', async e => {
       e.preventDefault();
-      const body = { email: $('email').value, password: $('pw').value };
-      if (mode === 'reg') { body.name = $('name').value; body.organization = $('org').value; }
+      let body, path;
+      if (mode === 'forgot') { body = { email: $('email').value }; path = 'forgot'; }
+      else if (mode === 'reset') {
+        if ($('pw').value !== $('pw2').value) { $('err').textContent = 'Las contraseñas no coinciden.'; return; }
+        body = { token: resetToken, password: $('pw').value }; path = 'reset';
+      } else {
+        body = { email: $('email').value, password: $('pw').value }; path = mode === 'reg' ? 'register' : 'login';
+        if (mode === 'reg') { body.name = $('name').value; body.organization = $('org').value; }
+      }
       $('go').disabled = true; $('err').textContent = '';
       try {
-        const res = await fetch('/api/auth/' + (mode === 'reg' ? 'register' : 'login'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        const res = await fetch('/api/auth/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || 'No se pudo continuar.');
+        if (mode === 'forgot') {
+          $('okMsg').textContent = `Si existe una cuenta con ${body.email}, te llegará un correo con la liga en unos minutos. Revisa también tu carpeta de spam.`;
+          $('okMsg').classList.remove('hidden');
+          return;
+        }
+        if (mode === 'reset') { location.replace('/host?contrasena=1'); return; }
         location.replace(dest + (mode === 'reg' ? (dest.includes('?') ? '&' : '?') + 'bienvenida=1' : ''));
       } catch (err) { $('err').textContent = err.message; $('go').disabled = false; }
     });

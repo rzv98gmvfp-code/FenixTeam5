@@ -455,6 +455,7 @@ async function seedTemplates() {
 async function boot() {
   await db.migrate();
   await seedTemplates();
+  await dlocal.loadCreds();
   if (ADMIN_EMAILS.length) await db.q("UPDATE users SET role = 'admin' WHERE email IN (?)", [ADMIN_EMAILS]);
   await db.q('DELETE FROM sessions WHERE expires_at < UTC_TIMESTAMP()');
   // Sincronización periódica con dLocal Go (respaldo de las notificaciones)

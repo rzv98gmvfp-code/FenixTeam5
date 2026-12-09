@@ -98,14 +98,31 @@ const SCHEMA = [
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     INDEX (kind, created_at), INDEX (user_id)
   ) CHARACTER SET utf8mb4`,
+  `CREATE TABLE IF NOT EXISTS user_tokens (
+    token_hash CHAR(64) PRIMARY KEY,
+    user_id INT NOT NULL,
+    kind ENUM('verify','reset') NOT NULL,
+    expires_at DATETIME NOT NULL,
+    used_at DATETIME NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX (user_id, kind)
+  ) CHARACTER SET utf8mb4`,
   `CREATE TABLE IF NOT EXISTS settings (
     k VARCHAR(60) PRIMARY KEY,
     v TEXT NOT NULL
   ) CHARACTER SET utf8mb4`,
 ];
 
+// Columnas agregadas después de la primera versión
+const COLUMNS = [
+  ['users', 'email_verified_at', 'DATETIME NULL'],
+];
 async function migrate() {
   for (const sql of SCHEMA) await pool.query(sql);
+  for (const [table, col, def] of COLUMNS) {
+    const exists = await one('SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?', [table, col]);
+    if (!exists) await pool.query(`ALTER TABLE \`${table}\` ADD COLUMN \`${col}\` ${def}`);
+  }
 }
 
 async function getSettings() {

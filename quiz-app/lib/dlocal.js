@@ -3,15 +3,49 @@
 const crypto = require('crypto');
 const { q, one, getSettings, setSetting, log } = require('./db');
 
-const ENV = (process.env.DLOCAL_ENV || 'sandbox').toLowerCase() === 'production' ? 'production' : 'sandbox';
-const BASE = ENV === 'production' ? 'https://api.dlocalgo.com' : 'https://api-sbx.dlocalgo.com';
-const KEY = process.env.DLOCAL_API_KEY || '';
-const SECRET = process.env.DLOCAL_SECRET_KEY || '';
+const secrets = require('./secrets');
+
+// Las llaves salen de las variables de entorno o, si no están, de la base de datos
+// (guardadas cifradas desde Administración → Precio y dLocal Go).
+let ENV = 'sandbox', KEY = '', SECRET = '', SOURCE = 'none';
+const normEnv = e => String(e || '').toLowerCase() === 'production' ? 'production' : 'sandbox';
+const baseUrl = () => ENV === 'production' ? 'https://api.dlocalgo.com' : 'https://api-sbx.dlocalgo.com';
+async function loadCreds() {
+  if (process.env.DLOCAL_API_KEY && process.env.DLOCAL_SECRET_KEY) {
+    KEY = process.env.DLOCAL_API_KEY; SECRET = process.env.DLOCAL_SECRET_KEY; ENV = normEnv(process.env.DLOCAL_ENV); SOURCE = 'env';
+    return;
+  }
+  const rows = await q("SELECT k, v FROM settings WHERE k IN ('dlocal_api_key', 'dlocal_secret_key', 'dlocal_env')");
+  const s = Object.fromEntries(rows.map(r => [r.k, r.v]));
+  try {
+    KEY = s.dlocal_api_key ? secrets.decrypt(s.dlocal_api_key) : '';
+    SECRET = s.dlocal_secret_key ? secrets.decrypt(s.dlocal_secret_key) : '';
+  } catch (e) { console.error('[dlocal] no se pudieron leer las llaves guardadas', e.message); KEY = SECRET = ''; }
+  ENV = normEnv(s.dlocal_env || process.env.DLOCAL_ENV);
+  SOURCE = KEY && SECRET ? 'db' : 'none';
+}
+// Prueba unas llaves contra GET /v1/me sin guardarlas
+async function testCreds(key, secret, env) {
+  const res = await fetch((normEnv(env) === 'production' ? 'https://api.dlocalgo.com' : 'https://api-sbx.dlocalgo.com') + '/v1/me', {
+    headers: { Authorization: `Bearer ${key}:${secret}` },
+  });
+  const text = await res.text();
+  let data; try { data = JSON.parse(text); } catch { data = {}; }
+  if (!res.ok) throw new Error(res.status === 401 || res.status === 403 ? 'dLocal Go rechazó las llaves. Revisa que sean del ambiente correcto (pruebas o producción).' : `dLocal Go respondió ${res.status}: ${data.message || text.slice(0, 120)}`);
+  return data;
+}
+async function saveCreds(key, secret, env) {
+  await testCreds(key, secret, env);
+  await setSetting('dlocal_api_key', secrets.encrypt(key));
+  await setSetting('dlocal_secret_key', secrets.encrypt(secret));
+  await setSetting('dlocal_env', normEnv(env));
+  await loadCreds();
+}
 const configured = () => !!(KEY && SECRET);
 
 async function api(method, path, body) {
   if (!configured()) throw new Error('dLocal Go no está configurado (faltan las llaves API).');
-  const res = await fetch(BASE + path, {
+  const res = await fetch(baseUrl() + path, {
     method,
     headers: { Authorization: `Bearer ${KEY}:${SECRET}`, 'Content-Type': 'application/json' },
     body: body ? JSON.stringify(body) : undefined,
@@ -124,7 +158,12 @@ async function reconcile({ force = false } = {}) {
            pro_until = ?, pro_source = IF(? IS NULL, pro_source, 'dlocalgo') WHERE id = ?`,
         [subId, String(s.dlocal_plan_id), sub.active ? 1 : 0,
          until && (!current || until > current) ? until : current, until, user.id]);
-      if (wasNew && lastPaid) { linked++; await log(user.id, 'subscribed', `dLocal Go suscripción ${subId}`); }
+      if (wasNew && lastPaid) {
+        linked++;
+        await log(user.id, 'subscribed', `dLocal Go suscripción ${subId}`);
+        const base = (process.env.PUBLIC_URL || '').replace(/\/$/, '');
+        if (base) require('./mail').send({ to: user.email, ...require('./mail').templates.proWelcome(base, user, until) }).catch(() => {});
+      }
     }
     lastSync = Date.now();
     return { ok: true, subscriptions: subs.length, linked, newPayments: payments };
@@ -142,9 +181,9 @@ async function cancelSubscription(user) {
 }
 
 async function status() {
-  if (!configured()) return { configured: false, env: ENV };
-  try { const me = await api('GET', '/v1/me'); return { configured: true, env: ENV, ok: true, account: me?.name || me?.business_name || me?.email || null }; }
-  catch (e) { return { configured: true, env: ENV, ok: false, error: e.message }; }
+  if (!configured()) return { configured: false, env: ENV, source: SOURCE };
+  try { const me = await api('GET', '/v1/me'); return { configured: true, env: ENV, source: SOURCE, ok: true, account: me?.name || me?.business_name || me?.email || null }; }
+  catch (e) { return { configured: true, env: ENV, source: SOURCE, ok: false, error: e.message }; }
 }
 
-module.exports = { configured, verifySignature, ensurePlan, subscribeUrlFor, reconcile, cancelSubscription, status, ENV };
+module.exports = { configured, verifySignature, ensurePlan, subscribeUrlFor, reconcile, cancelSubscription, status, loadCreds, saveCreds, getEnv: () => ENV };

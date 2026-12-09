@@ -68,7 +68,25 @@ function tooManyAttempts(key) {
 function noteAttempt(key) { const a = attempts.get(key) || []; a.push(Date.now()); attempts.set(key, a); }
 function clearAttempts(key) { attempts.delete(key); }
 
+// Tokens de un solo uso para confirmar correo y restablecer contraseña.
+// Solo se guarda el hash; una solicitud nueva invalida las anteriores del mismo tipo.
+async function createUserToken(userId, kind, ttlMs) {
+  const token = crypto.randomBytes(32).toString('hex');
+  await q('UPDATE user_tokens SET used_at = UTC_TIMESTAMP() WHERE user_id = ? AND kind = ? AND used_at IS NULL', [userId, kind]);
+  await q('INSERT INTO user_tokens (token_hash, user_id, kind, expires_at) VALUES (?, ?, ?, ?)', [sha256(token), userId, kind, new Date(Date.now() + ttlMs)]);
+  return token;
+}
+async function consumeUserToken(token, kind) {
+  if (!/^[a-f0-9]{64}$/.test(String(token || ''))) return null;
+  const row = await one('SELECT * FROM user_tokens WHERE token_hash = ? AND kind = ? AND used_at IS NULL AND expires_at > UTC_TIMESTAMP()', [sha256(token), kind]);
+  if (!row) return null;
+  const r = await q('UPDATE user_tokens SET used_at = UTC_TIMESTAMP() WHERE token_hash = ? AND used_at IS NULL', [row.token_hash]);
+  return r.affectedRows === 1 ? row.user_id : null;
+}
+async function destroyAllSessions(userId) { await q('DELETE FROM sessions WHERE user_id = ?', [userId]); }
+
 module.exports = {
   hashPassword, verifyPassword, createSession, destroySession, userFromCookieHeader,
   loadUser, requireUser, requireAdmin, tooManyAttempts, noteAttempt, clearAttempts,
+  createUserToken, consumeUserToken, destroyAllSessions,
 };

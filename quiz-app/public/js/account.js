@@ -146,6 +146,7 @@ onView.pro = async () => {
   let action;
   if (st === 'admin') action = '<div class="status good" style="align-self:flex-start">Incluido como administrador</div>';
   else if (st === 'pro' && u.subscriptionActive) action = `<div class="status good" style="align-self:flex-start">✓ Tu plan actual</div><button class="link" id="cancelBtn" style="align-self:flex-start">Cancelar renovación automática</button>`;
+  else if (b.needsVerify) action = `<button class="big" disabled>Suscribirme por ${money(pub.price, pub.currency)} al mes</button><span class="small muted">Primero confirma tu correo (${esc(u.email)}). <button class="link" onclick="resendVerify(this)">Reenviar correo de confirmación</button></span>`;
   else if (b.available) action = `<a class="btn big" id="subBtn" href="${esc(b.subscribeUrl)}">Suscribirme por ${money(pub.price, pub.currency)} al mes</a><span class="small muted">Pago seguro con dLocal Go. Tarjeta de crédito o débito. Cancela cuando quieras.</span>`;
   else action = `<button class="big" disabled>Muy pronto</button><span class="small muted">Estamos terminando de activar los pagos en línea. Si necesitas Pro hoy, escríbenos y te lo activamos.</span>`;
   $('proStatus').innerHTML = `<div class="banner">${planSummary(u)}</div>`;
@@ -181,6 +182,8 @@ function payStatus(s) {
 // Regreso desde el pago y bienvenida
 window.afterBoot = async () => {
   const p = new URLSearchParams(location.search);
+  if (p.get('verificado')) { toast('¡Listo! Tu correo quedó confirmado ✓', 4500); history.replaceState(null, '', '/host' + location.hash); }
+  if (p.get('contrasena')) { toast('Tu contraseña se actualizó ✓', 4500); history.replaceState(null, '', '/host' + location.hash); }
   if (p.get('bienvenida')) {
     const u = me.user;
     toast(u.plan.status === 'trial' ? `¡Bienvenido, ${u.name.split(' ')[0]}! Tienes ${daysLeft(u.plan.until)} días de Pro gratis.` : `¡Bienvenido, ${u.name.split(' ')[0]}!`, 5000);

@@ -174,13 +174,16 @@ async function loadUsers() {
   $('auList').innerHTML = `<p class="small muted">${r.users.length} usuario${r.users.length === 1 ? '' : 's'}</p><div class="tblwrap"><table class="tbl">
     <thead><tr><th>Usuario</th><th>Plan</th><th>Registro</th><th>Último acceso</th><th class="num">Trivias</th><th class="num">Partidas</th><th class="num">Jugadores</th><th></th></tr></thead>
     <tbody>${r.users.map(u => `<tr>
-      <td><b>${esc(u.avatar)} ${esc(u.name)}</b><br><span class="small muted">${esc(u.email)}${u.organization ? ' · ' + esc(u.organization) : ''}</span></td>
+      <td><b>${esc(u.avatar)} ${esc(u.name)}</b><br><span class="small muted">${esc(u.email)}${u.organization ? ' · ' + esc(u.organization) : ''}</span>
+        <br>${u.emailVerified ? '<span class="small" style="color:var(--ok);font-weight:700">✓ Correo confirmado</span>' : '<span class="small muted">Correo sin confirmar</span>'}</td>
       <td><span class="planbadge ${u.plan.status}">${planName(u)}</span>${u.plan.until && u.plan.status !== 'admin' ? `<br><span class="small muted">hasta ${fmtDate(u.plan.until)}${u.subscriptionActive ? ' · ↻' : ''}</span>` : ''}</td>
       <td>${fmtDate(u.createdAt)}</td><td>${fmtDate(u.lastLoginAt)}</td>
       <td class="num">${fmt(u.quizzes)}</td><td class="num">${fmt(u.games)}</td><td class="num">${fmt(u.players)}</td>
       <td style="white-space:nowrap">
         ${u.role === 'admin' ? '' : `<button class="secondary" data-act="grant" data-id="${u.id}" style="padding:6px 10px;font-size:12px">＋30 días Pro</button>
         ${u.plan.status === 'pro' || u.plan.status === 'trial' ? `<button class="link" data-act="revoke" data-id="${u.id}" style="font-size:12px">Quitar Pro</button>` : ''}`}
+        <button class="link" data-act="reset" data-id="${u.id}" style="font-size:12px">Enviar liga de contraseña</button>
+        ${u.emailVerified ? '' : `<button class="link" data-act="verify" data-id="${u.id}" style="font-size:12px">Marcar confirmado</button>`}
         ${u.id === me.user.id ? '' : `<button class="link" data-act="role" data-role="${u.role === 'admin' ? 'user' : 'admin'}" data-id="${u.id}" style="font-size:12px">${u.role === 'admin' ? 'Quitar admin' : 'Hacer admin'}</button>`}
       </td></tr>`).join('')}</tbody></table></div>`;
 }
@@ -194,11 +197,16 @@ $('admBody').addEventListener('click', async e => {
   } else if (b.dataset.act === 'revoke') {
     if (!confirm(`¿Quitar Pro a ${u.name}? Pasará al plan Básico.`)) return;
     body = { revokePro: true };
+  } else if (b.dataset.act === 'reset') {
+    if (!confirm(`¿Enviar a ${u.email} un correo para crear una nueva contraseña?`)) return;
+    body = { sendReset: true };
+  } else if (b.dataset.act === 'verify') {
+    body = { markVerified: true };
   } else if (b.dataset.act === 'role') {
     if (!confirm(b.dataset.role === 'admin' ? `¿Hacer administrador a ${u.name}? Verá todos los datos del sitio.` : `¿Quitar el rol de administrador a ${u.name}?`)) return;
     body = { role: b.dataset.role };
   } else return;
-  try { await API('/admin/users/' + u.id, { method: 'PATCH', body }); toast('Usuario actualizado'); loadUsers(); } catch (err) { handleErr(err); }
+  try { await API('/admin/users/' + u.id, { method: 'PATCH', body }); toast(body.sendReset ? 'Correo enviado' : 'Usuario actualizado'); loadUsers(); } catch (err) { handleErr(err); }
 });
 
 // ---------- Pagos ----------
@@ -264,13 +272,33 @@ async function admSettings() {
       ${d.account ? `<div class="kv"><span>Cuenta</span><b>${esc(d.account)}</b></div>` : ''}
       <div class="kv"><span>Plan de suscripción</span>${planOk ? `<b>Creado (#${esc(s.dlocal_plan_id)})</b>` : '<span class="status">Sin crear</span>'}</div>
       ${d.error ? `<p class="small" style="color:var(--bad)">${esc(d.error)}</p>` : ''}
-      ${!d.configured ? `<p class="small muted">Agrega <b>DLOCAL_API_KEY</b>, <b>DLOCAL_SECRET_KEY</b> y <b>DLOCAL_ENV</b> en las variables de entorno del sitio (hPanel → Node.js) y reinicia la app. Las llaves están en dLocal Go → Conexiones → API.</p>` : ''}
+      ${d.source === 'env' ? '<p class="small muted">Las llaves vienen de las variables de entorno del servidor.</p>' : `
+      <details ${d.configured ? '' : 'open'} style="margin-top:12px">
+        <summary style="cursor:pointer;font-weight:700;color:var(--navy)">${d.configured ? 'Cambiar llaves' : 'Conectar mi cuenta de dLocal Go'}</summary>
+        <p class="small muted">En dLocal Go entra a <b>Integraciones → Credenciales de API</b> (o <i>Connections → API</i>) y copia la <b>API Key</b> y la <b>Secret Key</b>. Se guardan cifradas y nunca se vuelven a mostrar.</p>
+        <label for="dkEnv">Ambiente</label>
+        <select id="dkEnv"><option value="sandbox" ${d.env !== 'production' ? 'selected' : ''}>Pruebas (sandbox) · dashboard-sbx.dlocalgo.com</option><option value="production" ${d.env === 'production' ? 'selected' : ''}>Producción (cobros reales) · dashboard.dlocalgo.com</option></select>
+        <div style="margin-top:10px"><label for="dkKey">API Key</label><input id="dkKey" autocomplete="off" spellcheck="false"></div>
+        <div style="margin-top:10px"><label for="dkSecret">Secret Key</label><input id="dkSecret" type="password" autocomplete="new-password" spellcheck="false"></div>
+        <div class="row" style="margin-top:12px"><div class="spacer"></div><button id="dkSave">Probar y guardar llaves</button></div>
+      </details>`}
       <div class="row" style="margin-top:12px">
         <button class="secondary" id="asPlan" ${d.configured ? '' : 'disabled'}>${planOk ? 'Actualizar plan en dLocal Go' : 'Crear plan en dLocal Go'}</button>
         <button class="secondary" id="asSync" ${planOk ? '' : 'disabled'}>Sincronizar pagos ahora</button>
       </div>
       <p class="small muted" style="margin-bottom:0">URL de notificaciones: <code>${esc(r.publicUrl)}/api/billing/dlocal/notify</code></p>
-    </div></div>`;
+    </div></div>
+    <div class="card" style="margin-top:18px">
+      <h3 style="margin-top:0;color:var(--navy)">Correos de la app</h3>
+      <div class="kv"><span>Envío de correos (confirmación, contraseña, bienvenida a Pro)</span>${r.mail.configured ? '<span class="status good">✓ Activo</span>' : '<span class="status bad">Sin configurar</span>'}</div>
+    </div>`;
+  $('dkSave') && ($('dkSave').onclick = async () => {
+    $('dkSave').disabled = true; $('dkSave').textContent = 'Probando…';
+    try {
+      await API('/admin/dlocal/keys', { method: 'PUT', body: { apiKey: $('dkKey').value, secretKey: $('dkSecret').value, env: $('dkEnv').value } });
+      toast('¡Conectado con dLocal Go! Ahora crea el plan.', 4500); admSettings();
+    } catch (err) { handleErr(err); $('dkSave').disabled = false; $('dkSave').textContent = 'Probar y guardar llaves'; }
+  });
   $('asSave').onclick = async () => {
     try {
       const res = await API('/admin/settings', { method: 'PUT', body: { pro_price: Number($('asPrice').value), trial_days: Number($('asTrial').value) } });

@@ -105,8 +105,21 @@ $('migrateBtn').onclick = async () => {
   loadQuizzes();
 };
 
+function verifyBanner() {
+  const u = me.user;
+  if (u.emailVerified || u.role === 'admin') return '';
+  return `<div class="banner" style="border-left-color:var(--b)">✉️ <span>Confirma tu correo: te enviamos una liga a <b>${esc(u.email)}</b>. Así podrás recuperar tu contraseña y suscribirte a Pro.</span><div class="spacer"></div><button class="secondary" onclick="resendVerify(this)">Reenviar correo</button></div>`;
+}
+async function resendVerify(btn) {
+  btn.disabled = true;
+  try { const r = await API('/me/verify', { method: 'POST' }); toast(r.already ? 'Tu correo ya está confirmado' : 'Te enviamos otro correo. Revisa también spam.', 4000); }
+  catch (err) { handleErr(err); btn.disabled = false; }
+}
 function dashBanner() {
   const u = me.user, st = u.plan.status;
+  return verifyBanner() + planBanner(u, st);
+}
+function planBanner(u, st) {
   if (st === 'trial') return `<div class="banner">🎁 <span>Estás probando <b>Pro</b> gratis: te quedan <b>${daysLeft(u.plan.until)} días</b>.</span><div class="spacer"></div><button class="secondary" onclick="go('pro')">Ver planes</button></div>`;
   if (st === 'free') return `<div class="banner"><span>Plan <b>Básico</b>: ${quizzes.length} de ${limits.maxQuizzes} trivias · hasta ${limits.maxQuestions} preguntas y ${limits.maxPlayers} jugadores por partida.</span><div class="spacer"></div><button onclick="go('pro')">Pásate a Pro · $${me.price} ${me.currency}/mes</button></div>`;
   return '';

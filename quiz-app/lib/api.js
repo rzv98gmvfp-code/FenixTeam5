@@ -5,6 +5,7 @@ const { q, one, getSettings, setSetting, log } = require('./db');
 const auth = require('./auth');
 const { PLANS, planOf } = require('./plans');
 const dlocal = require('./dlocal');
+const mail = require('./mail');
 
 const router = express.Router();
 const ADMIN_EMAILS = (process.env.ADMIN_EMAILS || '').toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
@@ -48,13 +49,28 @@ function publicUser(u) {
   const plan = planOf(u);
   return {
     id: u.id, email: u.email, name: u.name, avatar: u.avatar, organization: u.organization, role: u.role,
-    createdAt: u.created_at, proUntil: u.pro_until, trialUntil: u.trial_until, subscriptionActive: !!u.subscription_active,
+    createdAt: u.created_at, emailVerified: !!u.email_verified_at, proUntil: u.pro_until, trialUntil: u.trial_until, subscriptionActive: !!u.subscription_active,
     plan: { key: plan.key, name: plan.name, status: plan.status, until: plan.until || null },
     limits: plan,
   };
 }
 
 router.use(express.json({ limit: '25mb' }));
+
+const HOUR = 3600 * 1000;
+async function sendVerification(req, user) {
+  const s = await getSettings();
+  const token = await auth.createUserToken(user.id, 'verify', 7 * 24 * HOUR);
+  const base = publicUrl(req);
+  const t = mail.templates.verify(base, user, `${base}/api/auth/verify?token=${token}`, user.trial_until ? s.trial_days : 0);
+  return mail.send({ to: user.email, ...t });
+}
+async function sendReset(req, user) {
+  const token = await auth.createUserToken(user.id, 'reset', HOUR);
+  const base = publicUrl(req);
+  const t = mail.templates.reset(base, user, `${base}/login?reset=${token}`);
+  return mail.send({ to: user.email, ...t });
+}
 
 // ======================= Público =======================
 router.get('/public/plans', wrap(async (req, res) => {
@@ -83,6 +99,8 @@ router.post('/auth/register', wrap(async (req, res) => {
   await auth.createSession(res, req, r.insertId);
   await log(r.insertId, 'signup');
   await log(r.insertId, 'login');
+  const user = await one('SELECT * FROM users WHERE id = ?', [r.insertId]);
+  sendVerification(req, user).catch(e => console.error('[mail] verificación', e.message));
   res.json({ ok: true });
 }));
 
@@ -104,6 +122,42 @@ router.post('/auth/login', wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
+// Olvidé mi contraseña: siempre responde lo mismo para no revelar qué correos existen
+router.post('/auth/forgot', wrap(async (req, res) => {
+  const email = String(req.body.email || '').trim().toLowerCase();
+  if (!isEmail(email)) return res.status(400).json({ error: 'Escribe un correo válido.' });
+  if (auth.tooManyAttempts('forgot:' + req.ip) || auth.tooManyAttempts('forgot:' + email)) return res.status(429).json({ error: 'Demasiadas solicitudes. Espera unos minutos.' });
+  auth.noteAttempt('forgot:' + req.ip); auth.noteAttempt('forgot:' + email);
+  const user = await one('SELECT * FROM users WHERE email = ?', [email]);
+  if (user) {
+    await sendReset(req, user).catch(e => console.error('[mail] reset', e.message));
+    await log(user.id, 'password_reset_requested');
+  }
+  res.json({ ok: true });
+}));
+
+router.post('/auth/reset', wrap(async (req, res) => {
+  const password = String(req.body.password || '');
+  if (password.length < 8) return res.status(400).json({ error: 'La contraseña debe tener al menos 8 caracteres.' });
+  const userId = await auth.consumeUserToken(req.body.token, 'reset');
+  if (!userId) return res.status(400).json({ error: 'La liga ya no es válida (caduca en 1 hora y solo se puede usar una vez). Pide una nueva.' });
+  // Quien recibió el correo demostró que es dueño de la cuenta: también queda verificado
+  await q('UPDATE users SET password_hash = ?, email_verified_at = COALESCE(email_verified_at, UTC_TIMESTAMP()) WHERE id = ?', [auth.hashPassword(password), userId]);
+  await auth.destroyAllSessions(userId);
+  await auth.createSession(res, req, userId);
+  await log(userId, 'password_reset');
+  res.json({ ok: true });
+}));
+
+// Liga del correo de confirmación
+router.get('/auth/verify', wrap(async (req, res) => {
+  const userId = await auth.consumeUserToken(req.query.token, 'verify');
+  if (!userId) return res.redirect('/login?verificado=error');
+  await q('UPDATE users SET email_verified_at = COALESCE(email_verified_at, UTC_TIMESTAMP()) WHERE id = ?', [userId]);
+  await log(userId, 'email_verified');
+  res.redirect('/host?verificado=1');
+}));
+
 router.post('/auth/logout', wrap(async (req, res) => { await auth.destroySession(res, req); res.json({ ok: true }); }));
 
 router.use(auth.loadUser);
@@ -122,6 +176,15 @@ router.patch('/me', auth.requireUser, wrap(async (req, res) => {
   const avatar = AVATARS.includes(req.body.avatar) ? req.body.avatar : req.user.avatar;
   const organization = req.body.organization === undefined ? req.user.organization : (String(req.body.organization).trim().slice(0, 120) || null);
   await q('UPDATE users SET name = ?, avatar = ?, organization = ? WHERE id = ?', [name, avatar, organization, req.user.id]);
+  res.json({ ok: true });
+}));
+
+router.post('/me/verify', auth.requireUser, wrap(async (req, res) => {
+  if (req.user.email_verified_at) return res.json({ ok: true, already: true });
+  if (auth.tooManyAttempts('verify:' + req.user.id)) return res.status(429).json({ error: 'Ya enviamos varios correos. Revisa tu bandeja (y spam) o espera unos minutos.' });
+  auth.noteAttempt('verify:' + req.user.id);
+  const r = await sendVerification(req, req.user);
+  if (!r.ok) return res.status(503).json({ error: 'No se pudo enviar el correo en este momento. Intenta más tarde.' });
   res.json({ ok: true });
 }));
 
@@ -252,8 +315,9 @@ router.get('/games/:id', auth.requireUser, wrap(async (req, res) => {
 router.get('/billing', auth.requireUser, wrap(async (req, res) => {
   const s = await getSettings();
   const url = await dlocal.subscribeUrlFor(req.user).catch(() => null);
+  const needsVerify = !req.user.email_verified_at && req.user.role !== 'admin';
   const payments = await q('SELECT amount, currency, status, created_at FROM payments WHERE user_id = ? ORDER BY created_at DESC LIMIT 24', [req.user.id]);
-  res.json({ price: s.pro_price, currency: s.currency, available: !!url, subscribeUrl: url, user: publicUser(req.user), payments });
+  res.json({ price: s.pro_price, currency: s.currency, available: !!url, needsVerify, subscribeUrl: needsVerify ? null : url, user: publicUser(req.user), payments });
 }));
 
 router.post('/billing/sync', auth.requireUser, wrap(async (req, res) => {
@@ -348,6 +412,12 @@ admin.patch('/users/:id', wrap(async (req, res) => {
     await q('UPDATE users SET pro_until = NULL, trial_until = NULL WHERE id = ?', [u.id]);
     await log(u.id, 'admin_revoke_pro', req.user.email);
   }
+  if (req.body.sendReset) {
+    const r = await sendReset(req, u);
+    if (!r.ok) return res.status(503).json({ error: 'No se pudo enviar el correo. Revisa la configuración de correo.' });
+    await log(u.id, 'admin_sent_reset', req.user.email);
+  }
+  if (req.body.markVerified) await q('UPDATE users SET email_verified_at = COALESCE(email_verified_at, UTC_TIMESTAMP()) WHERE id = ?', [u.id]);
   if (req.body.role && ['user', 'admin'].includes(req.body.role) && u.id !== req.user.id) {
     await q('UPDATE users SET role = ? WHERE id = ?', [req.body.role, u.id]);
   }
@@ -360,7 +430,7 @@ admin.get('/payments', wrap(async (req, res) => {
 }));
 
 admin.get('/settings', wrap(async (req, res) => {
-  res.json({ settings: await getSettings(), dlocal: await dlocal.status(), publicUrl: publicUrl(req) });
+  res.json({ settings: await getSettings(), dlocal: await dlocal.status(), mail: { configured: mail.configured() }, publicUrl: publicUrl(req) });
 }));
 
 admin.put('/settings', wrap(async (req, res) => {
@@ -377,6 +447,19 @@ admin.put('/settings', wrap(async (req, res) => {
     try { plan = await dlocal.ensurePlan(publicUrl(req)); } catch (e) { warning = 'Se guardó el precio, pero no se pudo actualizar en dLocal Go: ' + e.message; }
   }
   res.json({ ok: true, settings: await getSettings(), plan, warning });
+}));
+
+// Guarda las llaves de dLocal Go (cifradas) después de probarlas
+admin.put('/dlocal/keys', wrap(async (req, res) => {
+  const apiKey = String(req.body.apiKey || '').trim(), secretKey = String(req.body.secretKey || '').trim();
+  const env = req.body.env === 'production' ? 'production' : 'sandbox';
+  if (!apiKey || !secretKey) return res.status(400).json({ error: 'Escribe la API Key y la Secret Key.' });
+  if (apiKey.length > 200 || secretKey.length > 200) return res.status(400).json({ error: 'Las llaves no parecen válidas.' });
+  if (process.env.DLOCAL_API_KEY) return res.status(400).json({ error: 'Las llaves están definidas en las variables de entorno del servidor; cámbialas ahí.' });
+  try { await dlocal.saveCreds(apiKey, secretKey, env); }
+  catch (e) { return res.status(400).json({ error: e.message }); }
+  await log(req.user.id, 'dlocal_keys_saved', env);
+  res.json({ ok: true, dlocal: await dlocal.status() });
 }));
 
 admin.post('/dlocal/plan', wrap(async (req, res) => {
