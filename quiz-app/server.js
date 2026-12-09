@@ -37,9 +37,9 @@ app.use((req, res, next) => {
   next();
 });
 
-// El panel de administración de Dojo Evolve puede leer las métricas (con la sesión del administrador)
+// dojoevolve.com puede leer las métricas (con la sesión del administrador) y el precio público de los planes
 const CORS_ORIGINS = (process.env.CORS_ORIGINS || 'https://dojoevolve.com,https://www.dojoevolve.com').split(',').map(s => s.trim()).filter(Boolean);
-app.use(['/api/me', '/api/admin/stats'], (req, res, next) => {
+app.use(['/api/me', '/api/admin/stats', '/api/public/plans'], (req, res, next) => {
   const origin = req.headers.origin;
   if (origin && CORS_ORIGINS.includes(origin)) {
     res.set({ 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Credentials': 'true', 'Access-Control-Allow-Methods': 'GET', Vary: 'Origin' });
