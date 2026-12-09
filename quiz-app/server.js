@@ -1,6 +1,8 @@
-// Trivia en Vivo · Dojo Evolve
+// Incognito · Dojo Evolve
 // El anfitrión crea una partida, los jugadores se unen con un código QR o una
 // liga, contestan preguntas de 4 opciones y se lleva un marcador acumulado.
+// También hay actividades sin puntaje: nube de palabras, votación, ranking,
+// reparto de 100 puntos, respuestas abiertas y preguntas anónimas (Q&A).
 const path = require('path');
 const http = require('http');
 const crypto = require('crypto');
@@ -13,6 +15,7 @@ const { planOf } = require('./lib/plans');
 const dlocal = require('./lib/dlocal');
 const TEMPLATES = require('./lib/templates');
 const api = require('./lib/api');
+const ACT = require('./lib/activities');
 
 const PORT = process.env.PORT || 4000;
 const PUBLIC_URL = process.env.PUBLIC_URL || ''; // p. ej. https://trivia.dojoevolve.com
@@ -55,6 +58,7 @@ app.get('/login', (req, res) => res.sendFile(path.join(PUB, 'login.html')));
 app.get('/host', (req, res) => res.sendFile(path.join(PUB, 'host.html')));
 app.get('/play', (req, res) => res.sendFile(path.join(PUB, 'play.html')));
 app.get('/play/:pin', (req, res) => res.sendFile(path.join(PUB, 'play.html')));
+app.get('/moderar', (req, res) => res.sendFile(path.join(PUB, 'moderar.html')));
 
 /** @type {Map<string, any>} */
 const games = new Map();
@@ -83,7 +87,7 @@ function parseImage(dataUrl) {
 function sanitizeQuestions(raw) {
   if (!Array.isArray(raw)) return [];
   return raw
-    .map(q => ({
+    .map(q => ACT.isActivity(q) ? ACT.sanitizeActivity(q) : ({
       text: String(q?.text || '').trim().slice(0, 300),
       options: Array.isArray(q?.options) ? q.options.slice(0, 4).map(o => String(o || '').trim().slice(0, 120)) : [],
       correct: Number(q?.correct),
@@ -91,7 +95,7 @@ function sanitizeQuestions(raw) {
       image: parseImage(q?.image),
       imageUrl: typeof q?.image === 'string' && /^https:\/\/\S+$/i.test(q.image) ? q.image.slice(0, 1000) : null,
     }))
-    .filter(q => q.text && q.options.length === 4 && q.options.every(Boolean) && q.correct >= 0 && q.correct <= 3)
+    .filter(q => q && (ACT.isActivity(q) || (q.text && q.options.length === 4 && q.options.every(Boolean) && q.correct >= 0 && q.correct <= 3)))
     .slice(0, 100);
 }
 
@@ -119,6 +123,7 @@ function lobbyState(game) {
 function qTime(game, q) { return Math.min(120, Math.max(5, q.time || game.timeLimit)); }
 function imageFor(game, i) {
   const q = game.questions[i];
+  if (ACT.isActivity(q)) return null;
   if (q.image) return `/media/${game.pin}/${i}?v=${game.mediaKey}`;
   return q.imageUrl || null;
 }
@@ -144,6 +149,7 @@ function emitLobby(game) {
 
 function startQuestion(game) {
   clearTimeout(game.timer);
+  if (ACT.isActivity(game.questions[game.current])) return startActivity(game);
   game.state = 'intro';
   game.answers = new Map();
   game.openAt = Date.now() + READ_MS;
@@ -246,16 +252,53 @@ function endQuestion(game) {
   }
 }
 
+// ---------- Actividades sin puntaje ----------
+const quizCount = game => game.questions.filter(q => !ACT.isActivity(q)).length;
+const connectedCount = game => [...game.players.values()].filter(p => p.connected).length;
+const actPublic = game => ({ index: game.current, total: game.questions.length, ...ACT.publicView(game.questions[game.current], game.act, game.players.size) });
+const actModerator = game => ({ index: game.current, total: game.questions.length, title: game.title, ...ACT.moderatorView(game.questions[game.current], game.act, game.players.size) });
+const actPlayer = (game, pid) => ({ index: game.current, total: game.questions.length, ...ACT.playerView(game.questions[game.current], game.act, pid) });
+
+function startActivity(game) {
+  game.state = 'activity';
+  game.act = ACT.newState(game.questions[game.current]);
+  io.to(`host:${game.pin}`).emit('activity', actPublic(game));
+  io.to(`mod:${game.pin}`).emit('modState', actModerator(game));
+  for (const p of game.players.values()) io.to(`player:${p.id}`).emit('activity', actPlayer(game, p.id));
+}
+
+// Actualiza proyección y moderación (agrupa ráfagas de respuestas)
+function pushActivity(game) {
+  if (game.actPush) return;
+  game.actPush = setTimeout(() => {
+    game.actPush = null;
+    if (game.state !== 'activity') return;
+    io.to(`host:${game.pin}`).emit('activityUpdate', actPublic(game));
+    io.to(`mod:${game.pin}`).emit('modState', actModerator(game));
+  }, 150);
+}
+
+function closeActivity(game) {
+  if (game.state !== 'activity' || !game.act || !game.act.open) return;
+  const q = game.questions[game.current];
+  game.act.open = false;
+  game.stats[game.current] = ACT.summary(q, game.act, game.players.size);
+  io.to(`players:${game.pin}`).emit('activityClosed', { index: game.current, isLast: game.current >= game.questions.length - 1 });
+  io.to(`mod:${game.pin}`).emit('modState', actModerator(game));
+}
+
 function finishedForPlayer(game, p, board) {
   const r = board.find(b => b.id === p.id);
-  return { rank: r.rank, score: p.score, totalPlayers: board.length, podium: board.slice(0, 3), correctCount: p.correctCount, totalQuestions: game.questions.length };
+  return { rank: r.rank, score: p.score, totalPlayers: board.length, podium: board.slice(0, 3), correctCount: p.correctCount, totalQuestions: quizCount(game), hasQuiz: quizCount(game) > 0 };
 }
 
 function finishGame(game) {
+  closeActivity(game);
   game.state = 'finished';
   clearTimeout(game.timer);
   const board = leaderboard(game);
-  io.to(`host:${game.pin}`).emit('finished', { leaderboard: board, title: game.title, totalQuestions: game.questions.length });
+  io.to(`host:${game.pin}`).emit('finished', { leaderboard: board, title: game.title, totalQuestions: quizCount(game), hasQuiz: quizCount(game) > 0 });
+  io.to(`mod:${game.pin}`).emit('modFinished');
   for (const p of game.players.values()) io.to(`player:${p.id}`).emit('finished', finishedForPlayer(game, p, board));
   saveGame(game, board).catch(e => console.error('[games] no se pudo guardar', e.message));
 }
@@ -268,6 +311,7 @@ async function saveGame(game, board) {
     leaderboard: board.map(b => ({ rank: b.rank, name: b.name, avatar: b.avatar, score: b.score, correctCount: b.correctCount })),
     questions: game.stats,
     playedQuestions: game.stats.length,
+    quizQuestions: game.stats.filter(s => s && !s.type).length,
   };
   await db.q(`INSERT INTO games (user_id, quiz_id, title, pin, players_count, questions_count, winner_name, results, started_at, finished_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP())`,
@@ -319,7 +363,7 @@ io.on('connection', socket => {
       socket.data.hostPin = pin;
       const joinUrl = joinUrlFor(socket, pin);
       const qr = await QRCode.toDataURL(joinUrl, { width: 520, margin: 1, color: { dark: '#0B1628', light: '#FFFFFF' } });
-      cb?.({ pin, hostKey, joinUrl, qr, title: game.title, totalQuestions: qs.length, maxPlayers: game.maxPlayers, branding: game.branding });
+      cb?.({ pin, hostKey, joinUrl, qr, title: game.title, totalQuestions: qs.length, activities: qs.filter(ACT.isActivity).length, maxPlayers: game.maxPlayers, branding: game.branding });
       emitLobby(game);
     } catch (e) {
       console.error('[host:create]', e);
@@ -335,12 +379,13 @@ io.on('connection', socket => {
     socket.data.hostPin = pin;
     const joinUrl = joinUrlFor(socket, pin);
     const qr = await QRCode.toDataURL(joinUrl, { width: 520, margin: 1, color: { dark: '#0B1628', light: '#FFFFFF' } });
-    cb?.({ pin, joinUrl, qr, title: game.title, state: game.state, totalQuestions: game.questions.length, maxPlayers: game.maxPlayers, branding: game.branding });
+    cb?.({ pin, joinUrl, qr, title: game.title, state: game.state, totalQuestions: game.questions.length, activities: game.questions.filter(ACT.isActivity).length, maxPlayers: game.maxPlayers, branding: game.branding });
     emitLobby(game);
     if (game.state === 'intro') socket.emit('intro', publicQuestion(game));
     else if (game.state === 'question') socket.emit('question', { ...publicQuestion(game), answeredCount: game.answers.size, playerCount: game.players.size });
     else if (game.state === 'results') socket.emit('results', resultsPayload(game));
-    else if (game.state === 'finished') socket.emit('finished', { leaderboard: leaderboard(game), title: game.title, totalQuestions: game.questions.length });
+    else if (game.state === 'activity') socket.emit('activity', actPublic(game));
+    else if (game.state === 'finished') socket.emit('finished', { leaderboard: leaderboard(game), title: game.title, totalQuestions: quizCount(game), hasQuiz: quizCount(game) > 0 });
   });
 
   function hostGame(hostKey) {
@@ -355,6 +400,7 @@ io.on('connection', socket => {
     if (game.state === 'intro') return openQuestion(game);   // saltar lectura
     if (game.state === 'question') return endQuestion(game); // cerrar pregunta
     if (game.state === 'finished') return;
+    if (game.state === 'activity') closeActivity(game);      // la actividad pasa al historial
     if (game.current >= game.questions.length - 1) return finishGame(game);
     game.current += 1;
     startQuestion(game);
@@ -363,6 +409,28 @@ io.on('connection', socket => {
   socket.on('host:end', ({ hostKey } = {}) => {
     const game = hostGame(hostKey);
     if (game && game.state !== 'finished') finishGame(game);
+  });
+
+  // ---------- MODERACIÓN (ventana aparte del facilitador; no se proyecta) ----------
+  socket.on('mod:join', ({ pin, hostKey } = {}, cb) => {
+    const game = games.get(String(pin || ''));
+    if (!game || game.hostKey !== hostKey) return cb?.({ error: 'No encontramos la partida. Abre la moderación desde la pantalla del anfitrión.' });
+    socket.join(`mod:${game.pin}`);
+    socket.data.modPin = game.pin;
+    cb?.({ ok: true, title: game.title, state: game.state });
+    if (game.state === 'activity') socket.emit('modState', actModerator(game));
+    else socket.emit('modIdle', { state: game.state, index: game.current, total: game.questions.length });
+  });
+
+  socket.on('mod:action', ({ hostKey, ...action } = {}, cb) => {
+    const game = games.get(socket.data.modPin) || games.get(socket.data.hostPin);
+    if (!game || game.hostKey !== hostKey || game.state !== 'activity') return cb?.({ error: 'No hay una actividad abierta.' });
+    const changed = ACT.moderate(game.questions[game.current], game.act, action);
+    cb?.({ ok: changed });
+    if (changed) {
+      io.to(`host:${game.pin}`).emit('activityUpdate', actPublic(game));
+      io.to(`mod:${game.pin}`).emit('modState', actModerator(game));
+    }
   });
 
   socket.on('host:kick', ({ hostKey, playerId } = {}) => {
@@ -377,7 +445,7 @@ io.on('connection', socket => {
   socket.on('player:check', ({ pin } = {}, cb) => {
     const game = games.get(String(pin || '').trim());
     if (!game) return cb?.({ error: 'No existe una partida con ese código.' });
-    cb?.({ ok: true, title: game.title, state: game.state, avatars: AVATARS, branding: game.branding });
+    cb?.({ ok: true, title: game.title, state: game.state, canJoin: game.state === 'lobby' || game.state === 'activity', avatars: AVATARS, branding: game.branding });
   });
 
   socket.on('player:join', ({ pin, name, avatar, playerId } = {}, cb) => {
@@ -402,11 +470,13 @@ io.on('connection', socket => {
       if (game.state === 'intro') socket.emit('intro', publicQuestion(game));
       else if (game.state === 'question') socket.emit('question', { ...publicQuestion(game), alreadyAnswered: game.answers.has(p.id) });
       else if (game.state === 'results' && p.last) socket.emit('answerResult', playerResult(game, p, leaderboard(game)));
+      else if (game.state === 'activity') socket.emit('activity', actPlayer(game, p.id));
       else if (game.state === 'finished') socket.emit('finished', finishedForPlayer(game, p, leaderboard(game)));
       return;
     }
 
-    if (game.state !== 'lobby') return cb?.({ error: 'La partida ya comenzó.' });
+    // En actividades (sin puntaje) todavía se puede entrar
+    if (game.state !== 'lobby' && game.state !== 'activity') return cb?.({ error: 'La partida ya comenzó.' });
     name = String(name || '').trim().replace(/\s+/g, ' ').slice(0, 20);
     if (!name) return cb?.({ error: 'Escribe tu nombre.' });
     const taken = [...game.players.values()].some(p => p.name.toLowerCase() === name.toLowerCase());
@@ -419,6 +489,7 @@ io.on('connection', socket => {
     attach(p);
     cb?.({ ok: true, playerId: p.id, name: p.name, avatar: p.avatar, title: game.title, state: game.state, score: 0, branding: game.branding });
     emitLobby(game);
+    if (game.state === 'activity') { socket.emit('activity', actPlayer(game, p.id)); pushActivity(game); }
     if (game.players.size >= game.maxPlayers) io.to(`host:${game.pin}`).emit('lobbyFull', { maxPlayers: game.maxPlayers });
   });
 
@@ -437,6 +508,15 @@ io.on('connection', socket => {
     io.to(`host:${game.pin}`).emit('answerCount', { answeredCount: game.answers.size, playerCount: game.players.size });
     const connected = [...game.players.values()].filter(p => p.connected).length;
     if (game.answers.size >= connected) endQuestion(game); // todos respondieron
+  });
+
+  socket.on('player:activity', (payload = {}, cb) => {
+    const game = games.get(socket.data.pin);
+    const pid = socket.data.playerId;
+    if (!game || !pid || !game.players.has(pid) || game.state !== 'activity') return cb?.({ error: 'La actividad ya cerró.' });
+    const res = ACT.submit(game.questions[game.current], game.act, pid, payload);
+    cb?.(res);
+    if (res.ok) pushActivity(game);
   });
 
   socket.on('disconnect', () => {
@@ -479,12 +559,17 @@ async function boot() {
   await seedTemplates();
   await dlocal.loadCreds();
   if (ADMIN_EMAILS.length) await db.q("UPDATE users SET role = 'admin' WHERE email IN (?)", [ADMIN_EMAILS]);
+  // Una sola vez: el perfil del administrador se llama como la app (se puede cambiar después en Perfil)
+  if (!(await db.one("SELECT v FROM settings WHERE k = 'admin_named_incognito'"))) {
+    await db.q("UPDATE users SET name = 'Incognito' WHERE role = 'admin'");
+    await db.setSetting('admin_named_incognito', '1');
+  }
   await db.q('DELETE FROM sessions WHERE expires_at < UTC_TIMESTAMP()');
   // Sincronización periódica con dLocal Go (respaldo de las notificaciones)
   setInterval(() => dlocal.reconcile({ force: true }).catch(e => console.error('[dlocal] reconcile', e.message)), 3 * 60 * 60 * 1000);
   setTimeout(() => dlocal.reconcile().catch(() => {}), 15000);
   server.listen(PORT, () => {
-    console.log(`Trivia en vivo escuchando en http://localhost:${PORT}`);
+    console.log(`Incognito escuchando en http://localhost:${PORT}`);
     console.log(`  Anfitrión: http://localhost:${PORT}/host`);
   });
 }

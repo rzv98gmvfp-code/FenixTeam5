@@ -1,10 +1,11 @@
 {
-  "name": "trivia-en-vivo",
+  "name": "incognito",
   "version": "1.0.0",
-  "description": "Trivia en vivo: unirse por QR o liga, preguntas de 4 opciones y marcador acumulado",
+  "description": "Incognito: trivia y actividades en vivo (nube de palabras, votación, ranking, 100 puntos, Q&A). Unirse por QR o liga.",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node --test test/*.test.js"
   },
   "keywords": [],
   "author": "",

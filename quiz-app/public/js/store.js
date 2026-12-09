@@ -21,11 +21,24 @@ window.API = async function API(path, { method = 'GET', body } = {}) {
 };
 
 window.Store = (() => {
-  function blankQuestion() { return { text: '', options: ['', '', '', ''], correct: 0, time: 0, image: null }; }
-  function isComplete(q) { return !!(q.text?.trim() && q.options?.length === 4 && q.options.every(o => o && String(o).trim())); }
+  // Tipos: trivia clásica (con puntaje) y actividades sin puntaje
+  const OPTION_TYPES = ['poll', 'ranking', 'points'];
+  function blankQuestion(type = 'quiz') {
+    if (type === 'quiz') return { text: '', options: ['', '', '', ''], correct: 0, time: 0, image: null };
+    if (OPTION_TYPES.includes(type)) return { type, text: '', options: ['', '', ''] };
+    return { type, text: '' };
+  }
+  function typeOf(q) { return q?.type && q.type !== 'quiz' ? q.type : 'quiz'; }
+  function isComplete(q) {
+    const t = typeOf(q);
+    if (!String(q?.text || '').trim()) return false;
+    if (t === 'quiz') return !!(q.options?.length === 4 && q.options.every(o => o && String(o).trim()));
+    if (OPTION_TYPES.includes(t)) { const n = (q.options || []).filter(o => String(o || '').trim()).length; return n >= 2 && n <= 6; }
+    return true;
+  }
   const body = q => ({ title: q.title, description: q.description || '', timeLimit: q.timeLimit, questions: q.questions });
   return {
-    blankQuestion, isComplete,
+    blankQuestion, isComplete, typeOf, OPTION_TYPES,
     all: () => API('/quizzes').then(r => r.quizzes),
     get: id => API('/quizzes/' + id).then(r => r.quiz),
     create: (data = {}) => API('/quizzes', { method: 'POST', body: { title: 'Nueva trivia', timeLimit: 20, questions: [blankQuestion()], ...data } }).then(r => r.quiz),

@@ -73,8 +73,8 @@ async function ensurePlan(publicUrl) {
   const s = await getSettings();
   const base = publicUrl.replace(/\/$/, '');
   const body = {
-    name: 'Trivia en Vivo Pro',
-    description: 'Suscripción mensual al plan Pro de Trivia en Vivo · Dojo Evolve',
+    name: 'Incognito Pro',
+    description: 'Suscripción mensual al plan Pro de Incognito · Dojo Evolve',
     amount: s.pro_price,
     notification_url: `${base}/api/billing/dlocal/notify`,
     success_url: `${base}/host?pro=ok`,

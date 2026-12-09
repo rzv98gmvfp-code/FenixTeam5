@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Trivia en Vivo · Dojo Evolve</title>
+  <title>Incognito · Dojo Evolve</title>
   <link rel="icon" href="/img/logo_dojo.png">
   <link rel="stylesheet" href="/style.css">
   <style>
@@ -149,7 +149,7 @@
 <body class="light">
   <header class="appbar">
     <img class="logo" id="logo" src="/img/logo_dojo.png" alt="Dojo Evolve">
-    <div class="name">Trivia en Vivo<small>Dojo Evolve</small></div>
+    <div class="name">Incognito<small>Dojo Evolve</small></div>
     <nav class="nav" id="nav" aria-label="Secciones">
       <button data-view="dash" class="on">Mis trivias</button>
       <button data-view="templates">Plantillas</button>
@@ -201,7 +201,8 @@
     </div>
     <div id="qList"></div>
     <div class="row" style="margin-top:16px">
-      <button class="secondary" id="addQ">＋ Agregar pregunta</button>
+      <div class="addbar" id="addBar"></div>
+      <div class="spacer"></div>
       <button class="secondary" id="edImport">⬆ Agregar desde Excel / CSV</button>
     </div>
     <div class="ed-foot"><div class="inner">
@@ -341,6 +342,21 @@
     <div class="grid-4" id="qOpts"></div>
   </section>
 
+  <!-- ============ ACTIVIDAD (nube, votación, ranking, 100 puntos, abierta, Q&A) ============ -->
+  <section id="activity" class="stage hidden">
+    <div class="row" style="margin-bottom:14px">
+      <span class="pill orange" id="acNum"></span>
+      <span class="pill" id="acKind"></span>
+      <div class="spacer"></div>
+      <span class="pill" id="acCount"></span>
+      <button class="ghost" id="acMod" title="Abre una ventana aparte para moderar (no la proyectes)">🛡 Moderar</button>
+      <button class="big" id="acNext">Siguiente ▶</button>
+    </div>
+    <div class="qtitle" id="acText"></div>
+    <div class="ac-body" id="acBody"></div>
+    <p class="light-muted center-text small" id="acJoin" style="margin-top:14px"></p>
+  </section>
+
   <!-- ============ RESULTADOS ============ -->
   <section id="results" class="stage hidden">
     <div class="row" style="margin-bottom:14px">
@@ -366,7 +382,7 @@
   <!-- ============ FINAL ============ -->
   <section id="final" class="stage hidden" style="text-align:center">
     <div class="eyebrow" id="fnTitle"></div>
-    <div class="title-xl">¡Tenemos <span>ganador!</span></div>
+    <div class="title-xl" id="fnHead">¡Tenemos <span>ganador!</span></div>
     <div class="podium" id="podium"></div>
     <div style="max-width:760px;width:100%;margin:0 auto;text-align:left"><ul class="board" id="finalList"></ul></div>
     <div class="row" style="justify-content:center;margin-top:24px">
@@ -379,7 +395,7 @@
   <div class="controls hidden" id="gameControls">
     <button class="ghost" id="endBtn" style="padding:8px 14px;font-size:13px">Terminar partida</button>
   </div>
-  <div class="brandfoot hidden" id="brandFoot">Hecho con Trivia en Vivo · Dojo Evolve</div>
+  <div class="brandfoot hidden" id="brandFoot">Hecho con Incognito · Dojo Evolve</div>
   <div class="hint hidden" id="kbdHint"><span class="kbd">Espacio</span> avanzar · <span class="kbd">M</span> sonido · <span class="kbd">F</span> pantalla completa</div>
 
   <!-- Modal: iniciar partida -->

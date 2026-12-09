@@ -1,17 +1,17 @@
-# Instrucción para Hostinger Horizons: sección "Trivia en Vivo" en el panel de Dojo Evolve
+# Instrucción para Hostinger Horizons: sección "Incognito" en el panel de Dojo Evolve
 
 Pega este texto en el editor de Hostinger Horizons de dojoevolve.com (o pídeme que lo envíe cuando la cuenta tenga créditos de IA).
 
 ---
 
-Agrega una nueva sección de administración llamada "Trivia en Vivo" en el panel /admin. No cambies nada más del sitio.
+Agrega una nueva sección de administración llamada "Incognito" en el panel /admin. No cambies nada más del sitio.
 
-1. Menú lateral del admin: dentro del grupo "Contenido y comunidad" agrega el elemento { path: '/admin/trivia', label: 'Trivia en Vivo', icon: Gamepad2 (lucide-react) } después de "Comunidad". Agrega también '/admin/trivia' a la lista nav_order de la configuración, justo después de '/admin/comunidad'.
+1. Menú lateral del admin: dentro del grupo "Contenido y comunidad" agrega el elemento { path: '/admin/trivia', label: 'Incognito', icon: Gamepad2 (lucide-react) } después de "Comunidad". Agrega también '/admin/trivia' a la lista nav_order de la configuración, justo después de '/admin/comunidad'.
 
 2. Ruta nueva /admin/trivia, protegida igual que las demás páginas /admin (solo administradores), usando el mismo layout, tipografía y estilo de tarjetas del resto del panel.
 
 Contenido de la página:
-- Título "Trivia en Vivo" y texto: "Trivias en vivo para capacitaciones y eventos: los participantes entran con un código o QR desde su celular."
+- Título "Incognito" y texto: "Trivias en vivo para capacitaciones y eventos: los participantes entran con un código o QR desde su celular."
 - Fila de botones (enlaces que abren en pestaña nueva, target _blank, rel noopener):
   • "Abrir panel de Trivia" → https://incognito.dojoevolve.com/host
   • "Administración de Trivia" → https://incognito.dojoevolve.com/host#admin
@@ -43,7 +43,7 @@ Textos en español de México. Usa los colores de marca ya existentes del sitio.
 3. En el menú del admin (el archivo que define los grupos "Contenido y comunidad", etc.), después de Comunidad:
    ```jsx
    import { Gamepad2 } from 'lucide-react';
-   { path: '/admin/trivia', label: 'Trivia en Vivo', icon: Gamepad2 },
+   { path: '/admin/trivia', label: 'Incognito', icon: Gamepad2 },
    ```
    y agrega `'/admin/trivia'` a `nav_order` después de `'/admin/comunidad'`.
 4. Guarda **sin publicar**: así queda como borrador.

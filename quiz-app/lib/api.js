@@ -6,6 +6,7 @@ const auth = require('./auth');
 const { PLANS, planOf } = require('./plans');
 const dlocal = require('./dlocal');
 const mail = require('./mail');
+const ACT = require('./activities');
 
 const router = express.Router();
 const ADMIN_EMAILS = (process.env.ADMIN_EMAILS || '').toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
@@ -24,7 +25,7 @@ function cleanImage(img) {
 }
 function cleanQuestions(raw, plan) {
   if (!Array.isArray(raw)) return [];
-  return raw.slice(0, 200).map(qq => ({
+  return raw.slice(0, 200).map(qq => ACT.isActivity(qq) ? ACT.cleanForStorage(qq) : ({
     text: String(qq?.text || '').slice(0, 300),
     options: [0, 1, 2, 3].map(i => String(qq?.options?.[i] ?? '').slice(0, 120)),
     correct: [0, 1, 2, 3].includes(Number(qq?.correct)) ? Number(qq.correct) : 0,
@@ -32,13 +33,14 @@ function cleanQuestions(raw, plan) {
     image: plan.images ? cleanImage(qq?.image) : null,
   }));
 }
-const isComplete = qq => qq.text.trim() && qq.options.every(o => o.trim());
+const isComplete = qq => ACT.isComplete(qq);
 function quizSummary(row) {
   let qs = [];
   try { qs = JSON.parse(row.questions); } catch {}
   return {
     id: row.id, title: row.title, description: row.description, timeLimit: row.time_limit,
     questionsCount: qs.length, completeCount: qs.filter(isComplete).length, imagesCount: qs.filter(x => x.image).length,
+    activitiesCount: qs.filter(x => ACT.isActivity(x) && isComplete(x)).length,
     plays: row.plays, isTemplate: !!row.is_template, templateTier: row.template_tier, templateCategory: row.template_category,
     createdAt: row.created_at, updatedAt: row.updated_at,
   };

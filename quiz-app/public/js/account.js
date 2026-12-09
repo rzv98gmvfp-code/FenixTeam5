@@ -66,7 +66,10 @@ $('histBox').addEventListener('click', async e => {
   const id = e.target.dataset.id; if (!id) return;
   const { game } = await API('/games/' + id);
   const lb = game.results.leaderboard || [];
-  const qs = game.results.questions;
+  const all = game.results.questions;
+  const qs = all && all.filter(q => q && !q.type);
+  const acts = (all || []).filter(q => q && q.type);
+  const nQuiz = game.results.quizQuestions ?? game.questions_count;
   const csv = () => {
     const rows = [['Lugar', 'Jugador', 'Puntos', 'Aciertos'], ...lb.map(p => [p.rank, p.name, p.score, p.correctCount])];
     downloadFile(`resultados-${game.title}.csv`, '﻿' + rows.map(r => r.map(csvCell).join(',')).join('\r\n'), 'text/csv');
@@ -75,7 +78,8 @@ $('histBox').addEventListener('click', async e => {
   openInfo(`<div class="eyebrow">${fmtDateTime(game.started_at)} · ${game.players_count} jugadores</div><h2>${esc(game.title)}</h2>
     <div class="row" style="margin-bottom:10px"><div class="spacer"></div><button class="secondary" onclick="_histCsv()">⬇ Descargar resultados${limits.exportResults ? '' : '<span class="lock">PRO</span>'}</button></div>
     <div class="tblwrap"><table class="tbl"><thead><tr><th>#</th><th>Jugador</th><th class="num">Puntos</th><th class="num">Aciertos</th></tr></thead>
-    <tbody>${lb.map(p => `<tr><td>${p.rank}</td><td>${esc(p.avatar || '')} ${esc(p.name)}</td><td class="num">${fmt(p.score)}</td><td class="num">${p.correctCount} / ${game.questions_count}</td></tr>`).join('') || '<tr><td colspan="4">Sin jugadores</td></tr>'}</tbody></table></div>
+    <tbody>${lb.map(p => `<tr><td>${p.rank}</td><td>${esc(p.avatar || '')} ${esc(p.name)}</td><td class="num">${fmt(p.score)}</td><td class="num">${p.correctCount} / ${nQuiz}</td></tr>`).join('') || '<tr><td colspan="4">Sin jugadores</td></tr>'}</tbody></table></div>
+    ${acts.length ? `<h3 style="color:var(--navy);margin:22px 0 8px">Actividades</h3>${acts.map(activitySummary).join('')}` : ''}
     <h3 style="color:var(--navy);margin:22px 0 8px">Cómo les fue en cada pregunta</h3>
     ${game.detailLocked
       ? `<div class="banner">🔒 El análisis por pregunta (qué tanto acertó el grupo en cada una) es parte del plan Pro.<div class="spacer"></div><button onclick="$('infoModal').classList.add('hidden');go('pro')">Ver plan Pro</button></div>`
@@ -83,6 +87,20 @@ $('histBox').addEventListener('click', async e => {
         ${(qs || []).filter(Boolean).map((q, i) => `<tr><td>${i + 1}. ${esc(q.text)}</td><td>${esc(q.options[q.correct])}</td>
           <td class="num"><b>${q.correctPct}%</b> <span class="small muted">(${q.counts[q.correct]} de ${q.players})</span></td></tr>`).join('')}</tbody></table></div>`}`);
 });
+
+// Resumen de una actividad en el historial
+function activitySummary(a) {
+  const name = { wordcloud: '☁️ Nube de palabras', poll: '🗳️ Votación', ranking: '🏅 Ranking', points: '💯 100 puntos', open: '💬 Respuestas abiertas', qa: '🙋 Q&A' }[a.type] || '';
+  let body = '';
+  if (a.type === 'wordcloud') body = (a.words || []).map(w => `<span class="pillw">${esc(w.label)} <b>${w.count}</b></span>`).join(' ') || '<span class="muted">Sin respuestas</span>';
+  else if (a.type === 'poll') body = a.options.map((o, i) => `${esc(o)}: <b>${a.counts[i]}</b>`).join(' · ');
+  else if (a.type === 'ranking') body = (a.rows || []).map((r, i) => `${i + 1}. ${esc(r.label)}${r.avgPos ? ` <span class="muted">(prom. ${r.avgPos.toFixed(1)})</span>` : ''}`).join('<br>');
+  else if (a.type === 'points') body = a.options.map((o, i) => `${esc(o)}: <b>${fmt(a.totals[i])}</b> pts`).join(' · ');
+  else if (a.type === 'open') body = (a.answers || []).map(t => `• ${esc(t)}`).join('<br>') || '<span class="muted">Sin respuestas</span>';
+  else if (a.type === 'qa') body = (a.questions || []).map(q => `• ${esc(q.text)} <span class="muted">${q.status === 'answered' ? '(respondida)' : q.status === 'pending' ? '(sin aprobar)' : ''}</span>`).join('<br>') || '<span class="muted">Sin preguntas</span>';
+  return `<div class="card" style="margin-bottom:10px;padding:16px"><div class="small muted" style="font-weight:700">${name} · ${a.responders} de ${a.players} participaron</div>
+    <div style="font-weight:800;color:var(--navy);margin:4px 0 8px">${esc(a.text)}</div><div style="color:var(--text);font-size:14px;line-height:1.6">${body}</div></div>`;
+}
 
 // ====================== Perfil ======================
 let pfAvatar = null;
@@ -135,7 +153,7 @@ const FEATURES = [
   ['Tiempo distinto por pregunta', l => l.customTime],
   ['Historial de partidas', l => l.historyDetail ? 'Completo, con análisis por pregunta' : `Últimas ${l.historyLimit} partidas`],
   ['Descargar resultados en Excel', l => l.exportResults],
-  ['Sin la marca “Hecho con Trivia en Vivo” en pantalla', l => !l.branding],
+  ['Sin la marca “Hecho con Incognito” en pantalla', l => !l.branding],
 ];
 let billing = null;
 onView.pro = async () => {

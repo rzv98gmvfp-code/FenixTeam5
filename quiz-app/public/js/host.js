@@ -1,7 +1,7 @@
 // Pantalla del anfitrión: panel de trivias, editor y conducción del juego.
 const socket = io();
 const SESSION = 'trivia-host-session';
-const GAME_SCREENS = ['lobby', 'intro', 'question', 'results', 'board', 'final'];
+const GAME_SCREENS = ['lobby', 'intro', 'question', 'results', 'board', 'activity', 'final'];
 
 let quizzes = [];
 let me = null;            // { user, stats, price, currency }
@@ -137,7 +137,8 @@ function renderDash() {
         <h3>${esc(q.title || 'Sin nombre')}</h3>
         <div class="desc">${esc(q.description || '')}</div>
         <div class="meta">
-          <span>${complete} pregunta${complete === 1 ? '' : 's'}</span>
+          ${complete - (q.activitiesCount || 0) ? `<span>${complete - (q.activitiesCount || 0)} pregunta${complete - (q.activitiesCount || 0) === 1 ? '' : 's'}</span>` : ''}
+          ${q.activitiesCount ? `<span>${q.activitiesCount} actividad${q.activitiesCount === 1 ? '' : 'es'}</span>` : ''}
           <span>${q.timeLimit} s</span>
           ${imgs ? `<span>🖼 ${imgs}</span>` : ''}
           ${q.plays ? `<span>Jugada ${q.plays} ${q.plays === 1 ? 'vez' : 'veces'}</span>` : ''}
@@ -174,7 +175,8 @@ $('quizGrid').addEventListener('click', async e => {
   } else if (act === 'export') {
     quiz = await Store.get(quiz.id);
     const rows = [['Pregunta', 'Opción A', 'Opción B', 'Opción C', 'Opción D', 'Correcta', 'Segundos', 'Imagen (URL opcional)'],
-      ...quiz.questions.map(q => [q.text, ...q.options, LETTERS[q.correct], q.time || '', q.image && !q.image.startsWith('data:') ? q.image : ''])];
+      ...quiz.questions.filter(q => Store.typeOf(q) === 'quiz').map(q => [q.text, ...q.options, LETTERS[q.correct], q.time || '', q.image && !q.image.startsWith('data:') ? q.image : ''])];
+    if (quiz.questions.some(q => Store.typeOf(q) !== 'quiz')) toast('Las actividades (nube, votación, Q&A…) no se exportan a Excel; usa “Descargar respaldo”.', 4500);
     downloadFile(`${quiz.title || 'trivia'}.csv`, '﻿' + rows.map(r => r.map(csvCell).join(',')).join('\r\n'), 'text/csv');
   } else if (act === 'del') {
     if (!confirm(`¿Eliminar "${quiz.title}"? Esta acción no se puede deshacer.`)) return;
@@ -251,19 +253,20 @@ async function openEditor(id) {
 }
 
 const TIME_OPTS = [0, 10, 15, 20, 30, 45, 60, 90, 120];
-function renderEditor() {
-  $('qList').innerHTML = editing.questions.map((q, i) => `
-    <div class="qe ${Store.isComplete(q) ? '' : 'incomplete'}" data-i="${i}">
-      <div class="qe-head">
-        <div class="qe-num">${i + 1}</div>
-        <textarea class="qt" rows="2" maxlength="300" placeholder="Escribe la pregunta">${esc(q.text)}</textarea>
-        <div class="qe-tools">
-          <button data-act="up" title="Subir" ${i === 0 ? 'disabled' : ''}>↑</button>
-          <button data-act="down" title="Bajar" ${i === editing.questions.length - 1 ? 'disabled' : ''}>↓</button>
-          <button data-act="dup" title="Duplicar">⧉</button>
-          <button data-act="del" class="del" title="Eliminar">✕</button>
-        </div>
-      </div>
+// Tipos de pregunta y actividad
+const TYPE_INFO = {
+  quiz: { label: 'Trivia (con puntos)', icon: '❓', ph: 'Escribe la pregunta' },
+  wordcloud: { label: 'Nube de palabras', icon: '☁️', ph: 'Ej. Describe Agile en una palabra', hint: 'Cada participante envía hasta 3 palabras o frases cortas. Se agrupan sin importar mayúsculas ni espacios, y puedes ocultar entradas.' },
+  poll: { label: 'Votación', icon: '🗳️', ph: 'Ej. ¿Qué atacamos primero?', hint: 'Un voto por participante.' },
+  ranking: { label: 'Ranking de prioridades', icon: '🏅', ph: 'Ej. Ordena el backlog por valor', hint: 'Cada participante ordena todas las opciones; se muestra la posición promedio.' },
+  points: { label: 'Reparto de 100 puntos', icon: '💯', ph: 'Ej. Reparte 100 puntos entre las acciones de la retro', hint: 'Cada participante reparte exactamente 100 puntos enteros entre las opciones.' },
+  open: { label: 'Respuesta abierta', icon: '💬', ph: 'Ej. ¿Qué deberíamos dejar de hacer?', hint: 'Respuestas de texto (hasta 3 por persona). Puedes ocultar las que no quieras proyectar.' },
+  qa: { label: 'Preguntas anónimas (Q&A)', icon: '🙋', ph: 'Ej. Dudas sobre la certificación', hint: 'Los participantes envían preguntas anónimas. Tú decides cuáles proyectar desde la ventana de moderación y las marcas como respondidas.' },
+};
+const typeOptions = cur => Object.entries(TYPE_INFO).map(([k, v]) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${v.icon} ${v.label}</option>`).join('');
+
+function quizBody(q) {
+  return `
       <div class="qe-mid">
         ${q.image
           ? `<div class="qe-img"><img src="${esc(q.image)}" alt=""><button data-act="rmimg" title="Quitar imagen">✕</button></div>`
@@ -278,15 +281,66 @@ function renderEditor() {
             <input class="ot" data-j="${j}" maxlength="120" value="${esc(q.options[j] || '')}" placeholder="Opción ${LETTERS[j]}">
             <button class="mark" data-act="correct" data-j="${j}" title="Marcar como correcta">${q.correct === j ? '✓ Correcta' : 'Correcta'}</button>
           </div>`).join('')}
+      </div>`;
+}
+function activityBody(q) {
+  const t = Store.typeOf(q);
+  const hint = `<p class="qe-hint">${TYPE_INFO[t].hint}</p>`;
+  if (!Store.OPTION_TYPES.includes(t)) return hint;
+  const opts = q.options || [];
+  return hint + `
+      <div class="qe-list">
+        ${opts.map((o, j) => `
+          <div class="qo2"><span class="qo2-n">${j + 1}</span>
+            <input class="oo" data-j="${j}" maxlength="120" value="${esc(o)}" placeholder="Opción ${j + 1}">
+            <button class="icon-sm" data-act="rmopt" data-j="${j}" title="Quitar opción" ${opts.length <= 2 ? 'disabled' : ''}>✕</button></div>`).join('')}
+        ${opts.length < 6 ? '<button class="secondary addopt" data-act="addopt">＋ Agregar opción</button>' : '<span class="small muted">Máximo 6 opciones</span>'}
+      </div>`;
+}
+
+function renderEditor() {
+  $('qList').innerHTML = editing.questions.map((q, i) => {
+    const t = Store.typeOf(q);
+    return `
+    <div class="qe ${Store.isComplete(q) ? '' : 'incomplete'} ${t === 'quiz' ? '' : 'is-activity'}" data-i="${i}">
+      <div class="qe-head">
+        <div class="qe-num">${i + 1}</div>
+        <div class="qe-main">
+          <select class="qtype" aria-label="Tipo">${typeOptions(t)}</select>
+          <textarea class="qt" rows="2" maxlength="300" placeholder="${esc(TYPE_INFO[t].ph)}">${esc(q.text)}</textarea>
+        </div>
+        <div class="qe-tools">
+          <button data-act="up" title="Subir" ${i === 0 ? 'disabled' : ''}>↑</button>
+          <button data-act="down" title="Bajar" ${i === editing.questions.length - 1 ? 'disabled' : ''}>↓</button>
+          <button data-act="dup" title="Duplicar">⧉</button>
+          <button data-act="del" class="del" title="Eliminar">✕</button>
+        </div>
       </div>
-    </div>`).join('');
+      ${t === 'quiz' ? quizBody(q) : activityBody(q)}
+    </div>`;
+  }).join('');
   updateStats();
+}
+
+// Cambia el tipo conservando el texto y las opciones que sirvan
+function convertQuestion(q, type) {
+  const prevOpts = (q.options || []).map(o => String(o || '')).filter(o => o.trim());
+  const n = Store.blankQuestion(type);
+  n.text = q.text || '';
+  if (type === 'quiz') n.options = [0, 1, 2, 3].map(j => prevOpts[j] || '');
+  else if (Store.OPTION_TYPES.includes(type)) {
+    const opts = prevOpts.slice(0, 6);
+    while (opts.length < 3) opts.push('');
+    n.options = opts;
+  }
+  return n;
 }
 
 function updateStats() {
   const total = editing.questions.length;
   const ok = editing.questions.filter(Store.isComplete).length;
-  $('edStats').textContent = `${total} pregunta${total === 1 ? '' : 's'}` + (ok < total ? ` · ${total - ok} incompleta${total - ok === 1 ? '' : 's'}` : ' · todas completas ✓');
+  const acts = editing.questions.filter(q => Store.typeOf(q) !== 'quiz').length;
+  $('edStats').textContent = `${total - acts} pregunta${total - acts === 1 ? '' : 's'}` + (acts ? ` · ${acts} actividad${acts === 1 ? '' : 'es'}` : '') + (ok < total ? ` · ${total - ok} incompleta${total - ok === 1 ? '' : 's'}` : ' · todo completo ✓');
   $('edPlay').disabled = ok === 0;
 }
 
@@ -324,11 +378,18 @@ $('qList').addEventListener('input', e => {
   const box = e.target.closest('.qe'); if (!box) return;
   const q = editing.questions[+box.dataset.i];
   if (e.target.classList.contains('qt')) q.text = e.target.value;
-  if (e.target.classList.contains('ot')) q.options[+e.target.dataset.j] = e.target.value;
+  if (e.target.classList.contains('ot') || e.target.classList.contains('oo')) q.options[+e.target.dataset.j] = e.target.value;
   box.classList.toggle('incomplete', !Store.isComplete(q));
   updateStats(); save();
 });
 $('qList').addEventListener('change', e => {
+  if (e.target.classList.contains('qtype')) {
+    const i = +e.target.closest('.qe').dataset.i;
+    editing.questions[i] = convertQuestion(editing.questions[i], e.target.value);
+    renderEditor(); save();
+    document.querySelector(`.qe[data-i="${i}"] .qt`)?.focus();
+    return;
+  }
   if (!e.target.classList.contains('qtime')) return;
   editing.questions[+e.target.closest('.qe').dataset.i].time = Number(e.target.value);
   save();
@@ -343,23 +404,34 @@ $('qList').addEventListener('click', e => {
       if (qs.length >= limits.maxQuestions) return showUpgrade(`Tu plan permite hasta ${limits.maxQuestions} preguntas por trivia.`);
       qs.splice(i + 1, 0, structuredClone(qs[i])); break;
     case 'del':
-      if ((qs[i].text || qs[i].options.some(Boolean)) && !confirm('¿Eliminar esta pregunta?')) return;
+      if ((qs[i].text || (qs[i].options || []).some(Boolean)) && !confirm('¿Eliminar este elemento?')) return;
       qs.splice(i, 1); if (!qs.length) qs.push(Store.blankQuestion()); break;
     case 'correct': qs[i].correct = +btn.dataset.j; break;
     case 'img': if (needPro('images', 'Agregar imágenes a las preguntas es parte del plan Pro.')) return; imageTarget = i; $('imgIn').value = ''; $('imgIn').click(); return;
     case 'rmimg': qs[i].image = null; break;
+    case 'addopt': {
+      if (qs[i].options.length < 6) qs[i].options.push('');
+      renderEditor(); save();
+      const ins = document.querySelectorAll(`.qe[data-i="${i}"] .oo`);
+      ins[ins.length - 1]?.focus();
+      return;
+    }
+    case 'rmopt': if (qs[i].options.length > 2) qs[i].options.splice(+btn.dataset.j, 1); break;
     default: return;
   }
   renderEditor(); save();
 });
-$('addQ').onclick = () => {
-  if (editing.questions.length >= limits.maxQuestions) return showUpgrade(`Tu plan permite hasta ${limits.maxQuestions} preguntas por trivia. Con Pro puedes tener hasta 100.`);
-  editing.questions.push(Store.blankQuestion());
+$('addBar').innerHTML = '<span class="small muted" style="font-weight:700">Agregar:</span>' + Object.entries(TYPE_INFO)
+  .map(([k, v]) => `<button class="secondary" data-add="${k}">${v.icon} ${k === 'quiz' ? 'Pregunta de trivia' : v.label}</button>`).join('');
+$('addBar').addEventListener('click', e => { const t = e.target.closest('[data-add]')?.dataset.add; if (t) addItem(t); });
+function addItem(type) {
+  if (editing.questions.length >= limits.maxQuestions) return showUpgrade(`Tu plan permite hasta ${limits.maxQuestions} preguntas o actividades por trivia. Con Pro puedes tener hasta 100.`);
+  editing.questions.push(Store.blankQuestion(type));
   renderEditor(); save();
   const boxes = document.querySelectorAll('.qe');
   boxes[boxes.length - 1].scrollIntoView({ behavior: 'smooth', block: 'center' });
   boxes[boxes.length - 1].querySelector('.qt').focus();
-};
+}
 $('edImport').onclick = () => {
   if (needPro('importExcel', 'Importar preguntas desde Excel o CSV es parte del plan Pro.')) return; pendingImport = 'editor'; $('fileIn').value = ''; $('fileIn').click(); };
 $('edBack').onclick = async () => { if (!(await flushSave()) && !confirm('Hay cambios sin guardar. ¿Salir de todos modos?')) return; editing = null; go('dash'); };
@@ -437,7 +509,8 @@ function showLobby(res) {
   $('joinHost').textContent = new URL(res.joinUrl).host;
   $('pinBig').textContent = res.pin.replace(/(\d{3})(\d{3})/, '$1 $2');
   $('lbTitle').textContent = res.title;
-  $('qCount').textContent = `${res.totalQuestions} preguntas`;
+  const acts = res.activities || 0, qn = res.totalQuestions - acts;
+  $('qCount').textContent = [qn ? `${qn} pregunta${qn === 1 ? '' : 's'}` : '', acts ? `${acts} actividad${acts === 1 ? '' : 'es'}` : ''].filter(Boolean).join(' · ');
   $('maxCount').textContent = `Máx. ${res.maxPlayers} jugadores`;
   gameBranding = !!res.branding;
   show('lobby');
@@ -517,6 +590,91 @@ function startRing(ms, total) {
   tick(); ringTimer = setInterval(tick, 100);
 }
 
+// ====================== Actividades ======================
+const MODERATED = ['wordcloud', 'open', 'qa'];
+let lastActivity = null;
+function activityHeader(a) {
+  $('acNum').textContent = `${a.index + 1} de ${a.total}`;
+  $('acKind').textContent = `${TYPE_INFO[a.type].icon} ${TYPE_INFO[a.type].label}`;
+  $('acText').textContent = a.text;
+  $('acNext').textContent = a.index >= a.total - 1 ? 'Terminar ▶' : 'Siguiente ▶';
+  $('acMod').classList.toggle('hidden', !MODERATED.includes(a.type));
+  const host = $('joinHost').textContent, pin = $('pinBig').textContent;
+  $('acJoin').innerHTML = host && pin ? `¿Llegaste tarde? Entra a <b>${esc(host)}</b> con el código <b>${esc(pin)}</b>` : '';
+}
+function activityCount(a) {
+  const noun = { wordcloud: 'participaron', poll: 'votaron', ranking: 'ordenaron', points: 'repartieron', open: 'respondieron', qa: 'preguntaron' }[a.type];
+  $('acCount').textContent = `${a.responders} de ${a.participants} ${noun}`;
+  if (a.type === 'qa') $('acMod').textContent = a.pendingCount ? `🛡 Moderar · ${a.pendingCount} pendiente${a.pendingCount === 1 ? '' : 's'}` : '🛡 Moderar';
+  else $('acMod').textContent = '🛡 Moderar';
+}
+const pct = (n, d) => d ? Math.round((100 * n) / d) : 0;
+
+function renderWordcloud(words) {
+  if (!words.length) return '<div class="ac-empty">Las palabras aparecerán aquí conforme lleguen…</div>';
+  const max = Math.max(...words.map(w => w.count)), min = Math.min(...words.map(w => w.count));
+  const size = c => max === min ? 52 : Math.round(24 + ((c - min) / (max - min)) * 72);
+  // La más frecuente al centro, las demás alternando a los lados
+  const ordered = [];
+  words.slice(0, 60).forEach((w, i) => (i % 2 ? ordered.push(w) : ordered.unshift(w)));
+  return `<div class="cloud">${ordered.map((w, i) => `<span class="w w${i % 4}" style="font-size:${size(w.count)}px" title="${w.count}">${esc(w.label)}${w.count > 1 ? `<sup>${w.count}</sup>` : ''}</span>`).join('')}</div>`;
+}
+function hbar(label, value, width, right, extra = '') {
+  return `<div class="hb ${extra}"><div class="hb-l">${label}</div><div class="hb-t"><div class="hb-f" style="width:${Math.max(width, 0.5)}%"></div></div><div class="hb-v">${right}</div></div>`;
+}
+function renderActivityBody(a) {
+  if (a.type === 'wordcloud') return renderWordcloud(a.words);
+  if (a.type === 'poll') {
+    const max = Math.max(1, ...a.counts);
+    return `<div class="hbars">${a.options.map((o, i) => hbar(esc(o), a.counts[i], (a.counts[i] / max) * 100, `<b>${a.counts[i]}</b> · ${pct(a.counts[i], a.votes)}%`, a.counts[i] === max && a.votes ? 'lead' : '')).join('')}</div>`;
+  }
+  if (a.type === 'ranking') {
+    if (!a.voters) return '<div class="ac-empty">El ranking aparecerá en cuanto lleguen las primeras respuestas…</div>';
+    return `<div class="hbars">${a.rows.map((r, i) => hbar(`<span class="rk">${i + 1}</span>${esc(r.label)}`, r.score, (r.score / Math.max(1, a.maxScore)) * 100, `prom. <b>${r.avgPos.toFixed(1)}</b>`, i === 0 ? 'lead' : '')).join('')}</div>
+      <p class="light-muted small center-text">Ordenado por posición promedio (1 = más importante).</p>`;
+  }
+  if (a.type === 'points') {
+    const total = a.totals.reduce((x, y) => x + y, 0);
+    const rows = a.options.map((o, i) => ({ o, v: a.totals[i] })).sort((x, y) => y.v - x.v);
+    const max = Math.max(1, ...a.totals);
+    return `<div class="hbars">${rows.map((r, i) => hbar(esc(r.o), r.v, (r.v / max) * 100, `<b>${fmt(r.v)}</b> pts · ${pct(r.v, total)}%`, i === 0 && r.v ? 'lead' : '')).join('')}</div>`;
+  }
+  if (a.type === 'open') {
+    if (!a.answers.length) return '<div class="ac-empty">Las respuestas aparecerán aquí…</div>';
+    return `<div class="cards">${a.answers.slice().reverse().map(x => `<div class="acard">${esc(x.text)}</div>`).join('')}</div>`;
+  }
+  if (a.type === 'qa') {
+    const qs = a.questions.slice().sort((x, y) => (x.status === 'answered') - (y.status === 'answered'));
+    if (!qs.length) return `<div class="ac-empty">Las preguntas que apruebes aparecerán aquí, sin nombre.${a.pendingCount ? `<br><b>${a.pendingCount} esperando moderación</b>` : ''}</div>`;
+    return `<ul class="qa-list">${qs.map(x => `<li class="${x.status}">${x.status === 'answered' ? '<span class="qa-done">✓ Respondida</span>' : ''}${esc(x.text)}</li>`).join('')}</ul>`;
+  }
+  return '';
+}
+function paintActivity(a) {
+  lastActivity = a;
+  activityCount(a);
+  $('acBody').innerHTML = renderActivityBody(a);
+}
+socket.on('activity', a => {
+  clearInterval(ringTimer); clearInterval(introTimer);
+  Sound.stopMusic(); Sound.sfx.whoosh();
+  activityHeader(a);
+  paintActivity(a);
+  show('activity');
+  Sound.playMusic('lobby');
+});
+socket.on('activityUpdate', a => {
+  if (screen !== 'activity' || lastActivity?.index !== a.index) return;
+  const more = a.responders > (lastActivity?.responders || 0);
+  paintActivity(a);
+  if (more) Sound.sfx.answer();
+});
+$('acNext').onclick = next;
+$('acMod').onclick = () => {
+  if (!session) return;
+  window.open(`/moderar#${session.pin}.${session.hostKey}`, 'incognito-moderar', 'width=520,height=820');
+};
+
 // ====================== Resultados ======================
 socket.on('results', r => {
   clearInterval(ringTimer);
@@ -558,10 +716,20 @@ $('toBoard').onclick = () => {
 $('next').onclick = next;
 
 // ====================== Final ======================
-socket.on('finished', ({ leaderboard, title, totalQuestions }) => {
+socket.on('finished', ({ leaderboard, title, totalQuestions, hasQuiz = true }) => {
   clearInterval(ringTimer); clearInterval(introTimer);
   Sound.stopMusic();
   finalBoard = { leaderboard, title, totalQuestions };
+  $('fnHead').innerHTML = hasQuiz ? '¡Tenemos <span>ganador!</span>' : '¡Gracias por <span>participar!</span>';
+  $('csvBtn').classList.toggle('hidden', !hasQuiz);
+  if (!hasQuiz) {
+    $('podium').innerHTML = ''; $('finalList').innerHTML = '';
+    $('fnTitle').textContent = title;
+    sessionStorage.removeItem(SESSION);
+    show('final');
+    Sound.sfx.fanfare(); confetti(2500);
+    return;
+  }
   const [p1, p2, p3] = leaderboard;
   const step = (p, cls, n) => p ? `
     <div class="step ${cls}"><div class="av">${esc(p.avatar)}</div><div class="name">${esc(p.name)}</div>
@@ -604,7 +772,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'f' || e.key === 'F') return toggleFs();
   if (![' ', 'Enter', 'ArrowRight'].includes(e.key)) return;
   e.preventDefault();
-  const primary = { lobby: 'start', intro: null, question: 'skip', results: 'toBoard', board: 'next' }[screen];
+  const primary = { lobby: 'start', intro: null, question: 'skip', results: 'toBoard', board: 'next', activity: 'acNext' }[screen];
   if (screen === 'intro') return next();
   const b = primary && $(primary);
   if (b && !b.disabled) b.click();

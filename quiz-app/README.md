@@ -1,10 +1,30 @@
-# Trivia en Vivo · Dojo Evolve 🎯
+# Incognito · Dojo Evolve 🎯
 
 Juego de preguntas en tiempo real con la identidad de Dojo Evolve: el anfitrión proyecta la pantalla, los
 participantes se unen desde su celular **escaneando un código QR o abriendo una liga**, contestan preguntas de
 **4 opciones** y se lleva un **marcador acumulado** hasta conocer al ganador.
 
 Publicada en: https://incognito.dojoevolve.com/host
+
+## Actividades en vivo (sin puntaje)
+
+En el editor, cada elemento puede ser una **pregunta de trivia** (con puntos) o una **actividad**. Se mezclan en la
+misma sesión y los participantes pueden entrar aunque ya haya empezado, mientras esté abierta una actividad.
+
+| Actividad | Qué hace | Reglas |
+|---|---|---|
+| ☁️ Nube de palabras | Respuestas breves que se agrupan por frecuencia en vivo | Ignora mayúsculas y espacios sobrantes («Agile», «agile» y « agile » cuentan 3). Hasta 3 por persona. El facilitador puede ocultar entradas. |
+| 🗳️ Votación | Voto de opción única | Un voto por participante. 2 a 6 opciones. |
+| 🏅 Ranking | Orden de prioridades | Hay que ordenar todas las opciones; se muestra la posición promedio. |
+| 💯 100 puntos | Reparto de puntos | Exactamente 100 puntos enteros no negativos (rechaza 99 o 101); suma los puntos de cada opción. |
+| 💬 Respuesta abierta | Respuestas de texto | Hasta 3 por persona, sin nombre. El facilitador puede ocultarlas. |
+| 🙋 Q&A | Cola de preguntas anónimas | Las pendientes solo las ve el facilitador; al aprobarlas se proyectan sin nombre y se pueden marcar como respondidas. |
+
+**Moderación:** el botón «🛡 Moderar» de la pantalla del anfitrión abre `/moderar` en otra ventana (para la laptop o el
+celular del facilitador, no para el proyector). Los resultados de cada actividad quedan en el Historial.
+
+Pruebas: `npm test` (criterios de aceptación) y `node test/e2e-flow.js` (flujo completo por sockets; requiere
+`npm install --no-save socket.io-client@4`).
 
 ## Novedades
 

@@ -39,7 +39,7 @@ function checkPin(pin) {
     if (res.error) { $('joinErr').textContent = res.error; $('pinWrap').classList.remove('hidden'); return; }
     $('gameTitle').textContent = res.title;
     setBranding(res.branding);
-    if (res.state !== 'lobby' && !me?.playerId) $('joinErr').textContent = 'Esta partida ya comenzó.';
+    if (!res.canJoin && !me?.playerId) $('joinErr').textContent = 'Esta partida ya comenzó.';
   });
 }
 $('pin').addEventListener('input', () => { const p = cleanPin($('pin').value); if (p.length === 6) checkPin(p); });
@@ -174,6 +174,151 @@ socket.on('answerResult', r => {
   $('fNext').textContent = r.isLast ? 'Esperando los resultados finales…' : 'Mira la pantalla principal. Prepárate para la siguiente…';
 });
 
+// ---------- Actividades (sin puntaje) ----------
+const KIND = { wordcloud: '☁️ Nube de palabras', poll: '🗳️ Votación', ranking: '🏅 Ranking', points: '💯 100 puntos', open: '💬 Respuesta abierta', qa: '🙋 Pregunta anónima' };
+let act = null;      // estado de la actividad actual en este celular
+function emitAct(payload) {
+  return new Promise(res => socket.emit('player:activity', payload, r => res(r || { error: 'Sin respuesta' })));
+}
+function actDone(title, msg, emoji = '✅') {
+  $('waitAv').textContent = emoji; $('waitTitle').textContent = title; $('waitMsg').textContent = msg;
+  show('wait');
+}
+function actErr(msg) { const e = $('acErr'); if (e) e.textContent = msg || ''; }
+
+function renderTextActivity(a) {
+  const isQa = a.type === 'qa', isCloud = a.type === 'wordcloud';
+  if (a.remaining <= 0) return actDone('¡Gracias!', isQa ? 'Enviaste tus preguntas. El facilitador decide cuáles se proyectan.' : 'Ya enviaste todas tus respuestas. Mira la pantalla principal.');
+  const field = isCloud
+    ? `<input type="text" id="acIn" maxlength="${a.maxLen}" placeholder="Una palabra o frase corta" autocomplete="off" enterkeyhint="send">`
+    : `<textarea id="acIn" maxlength="${a.maxLen}" placeholder="${isQa ? 'Escribe tu pregunta' : 'Escribe tu respuesta'}"></textarea>`;
+  const note = isQa ? 'Tu pregunta es anónima. El facilitador decide cuáles se muestran en pantalla.'
+    : isCloud ? 'Puedes enviar hasta 3. Mayúsculas y espacios no cuentan: «Agile» y «agile» son la misma.' : 'Tu respuesta se muestra sin tu nombre.';
+  $('acBox').innerHTML = `<form class="card" id="acForm" style="display:flex;flex-direction:column;gap:10px">${field}
+      <button class="big" type="submit">Enviar</button>
+      <div class="note">${note} Te quedan ${a.remaining}.</div>
+      <div class="err" id="acErr"></div></form>
+    ${a.sent?.length ? `<div><div class="light-muted small" style="margin-bottom:6px">Enviaste:</div><div class="sentlist">${a.sent.map(w => `<span>${esc(w)}</span>`).join('')}</div></div>` : ''}`;
+  show('activity');
+  $('acForm').onsubmit = async e => {
+    e.preventDefault();
+    const text = $('acIn').value.trim();
+    if (!text) return actErr('Escribe algo antes de enviar.');
+    const btn = e.target.querySelector('button'); btn.disabled = true;
+    const r = await emitAct({ text });
+    btn.disabled = false;
+    if (r.error) return actErr(r.error);
+    Sound.sfx.answer(); vibrate(25);
+    a.remaining = r.remaining;
+    if (isCloud) a.sent = r.sent;
+    toast(isQa ? 'Pregunta enviada' : 'Enviado ✓');
+    renderTextActivity(a);
+    $('acIn')?.focus();
+  };
+}
+
+function renderPoll(a) {
+  $('acBox').innerHTML = a.options.map((o, i) => `<button class="popt" data-i="${i}">${esc(o)}</button>`).join('') + '<div class="err" id="acErr"></div>';
+  show('activity');
+  $('acBox').onclick = async e => {
+    const b = e.target.closest('.popt'); if (!b) return;
+    $('acBox').querySelectorAll('.popt').forEach(x => (x.disabled = true));
+    const r = await emitAct({ choice: +b.dataset.i });
+    if (r.error) { $('acBox').querySelectorAll('.popt').forEach(x => (x.disabled = false)); return actErr(r.error); }
+    Sound.sfx.answer(); vibrate(25);
+    actDone('¡Voto registrado!', `Votaste por «${a.options[+b.dataset.i]}». Mira los resultados en la pantalla principal.`);
+  };
+}
+
+function renderRanking(a) {
+  if (!a.order) a.order = a.options.map((_, i) => i);
+  $('acBox').innerHTML = `<div class="note light-muted">Ordena de más importante (1) a menos importante.</div>
+    ${a.order.map((opt, pos) => `<div class="rk-row"><span class="n">${pos + 1}</span><span class="l">${esc(a.options[opt])}</span>
+      <button data-mv="-1" data-p="${pos}" ${pos === 0 ? 'disabled' : ''} aria-label="Subir">↑</button>
+      <button data-mv="1" data-p="${pos}" ${pos === a.order.length - 1 ? 'disabled' : ''} aria-label="Bajar">↓</button></div>`).join('')}
+    <button class="big" id="acSend">Enviar mi orden</button><div class="err" id="acErr"></div>`;
+  show('activity');
+  $('acBox').onclick = async e => {
+    const mv = e.target.closest('[data-mv]');
+    if (mv) {
+      const p = +mv.dataset.p, q = p + +mv.dataset.mv;
+      [a.order[p], a.order[q]] = [a.order[q], a.order[p]];
+      return renderRanking(a);
+    }
+    if (e.target.id !== 'acSend') return;
+    e.target.disabled = true;
+    const r = await emitAct({ order: a.order });
+    if (r.error) { e.target.disabled = false; return actErr(r.error); }
+    Sound.sfx.answer(); vibrate(25);
+    actDone('¡Orden enviado!', 'Mira el ranking del grupo en la pantalla principal.');
+  };
+}
+
+function renderPoints(a) {
+  if (!a.alloc) a.alloc = a.options.map(() => 0);
+  const total = a.pointsTotal || 100;
+  const paint = () => {
+    const vals = a.alloc;
+    const valid = vals.every(v => Number.isInteger(v) && v >= 0);
+    const sum = vals.reduce((x, y) => x + (Number.isFinite(y) ? y : 0), 0);
+    const el = $('acSum');
+    el.textContent = !valid ? 'Usa solo números enteros, sin negativos' : sum === total ? `¡Listo! Repartiste ${total} puntos` : sum < total ? `Llevas ${sum} de ${total} · te faltan ${total - sum}` : `Llevas ${sum} de ${total} · te sobran ${sum - total}`;
+    el.className = 'sum ' + (valid && sum === total ? 'ok' : sum > total || !valid ? 'bad' : '');
+    $('acSend').disabled = !(valid && sum === total);
+  };
+  $('acBox').innerHTML = `<div class="note light-muted">Reparte exactamente ${total} puntos entre las opciones (enteros, sin negativos).</div>
+    ${a.options.map((o, i) => `<div class="pt-row"><span class="l">${esc(o)}</span>
+      <button data-d="-10" data-i="${i}" aria-label="Quitar 10">−</button>
+      <input type="number" inputmode="numeric" min="0" max="${total}" step="1" data-i="${i}" value="${a.alloc[i]}">
+      <button data-d="10" data-i="${i}" aria-label="Sumar 10">＋</button></div>`).join('')}
+    <div class="sum" id="acSum"></div>
+    <button class="big" id="acSend" disabled>Enviar mis puntos</button><div class="err" id="acErr"></div>`;
+  show('activity');
+  paint();
+  $('acBox').oninput = e => {
+    if (!e.target.matches('input[data-i]')) return;
+    const raw = e.target.value.trim();
+    a.alloc[+e.target.dataset.i] = raw === '' ? 0 : Number(raw);
+    paint();
+  };
+  $('acBox').onclick = async e => {
+    const d = e.target.closest('[data-d]');
+    if (d) {
+      const i = +d.dataset.i;
+      a.alloc[i] = Math.max(0, Math.min(total, (Number.isInteger(a.alloc[i]) ? a.alloc[i] : 0) + +d.dataset.d));
+      $('acBox').querySelector(`input[data-i="${i}"]`).value = a.alloc[i];
+      return paint();
+    }
+    if (e.target.id !== 'acSend') return;
+    e.target.disabled = true;
+    const r = await emitAct({ points: a.alloc });
+    if (r.error) { paint(); return actErr(r.error); }
+    Sound.sfx.answer(); vibrate(25);
+    actDone('¡Puntos enviados!', 'Mira cómo quedó el reparto del grupo en la pantalla principal.');
+  };
+}
+
+socket.on('activity', a => {
+  clearInterval(timer);
+  act = a;
+  $('acNum').textContent = `${a.index + 1} / ${a.total}`;
+  $('acKind').textContent = KIND[a.type] || '';
+  $('acText').textContent = a.text;
+  $('acBox').onclick = null; $('acBox').oninput = null;
+  vibrate(40);
+  if (!a.open) return actDone('Actividad cerrada', 'Espera la siguiente…', '⌛');
+  if (['wordcloud', 'open', 'qa'].includes(a.type)) return renderTextActivity(a);
+  if (a.done) return actDone('¡Listo!', 'Ya participaste en esta actividad. Mira la pantalla principal.');
+  if (a.type === 'poll') return renderPoll(a);
+  if (a.type === 'ranking') return renderRanking(a);
+  if (a.type === 'points') return renderPoints(a);
+});
+socket.on('activityClosed', ({ isLast }) => {
+  if (!act) return;
+  act = null;
+  actDone('Actividad cerrada', isLast ? 'Esperando el cierre de la sesión…' : 'Mira la pantalla principal. Prepárate para lo que sigue…', '👀');
+});
+
 // ---------- Final ----------
 socket.on('finished', r => {
   clearInterval(timer);
@@ -181,6 +326,12 @@ socket.on('finished', r => {
   show('final');
   const medal = ['🏆', '🥈', '🥉'][r.rank - 1] || '🎉';
   $('endEmoji').textContent = medal;
+  if (r.hasQuiz === false) {
+    $('endEmoji').textContent = '🙌'; $('endTitle').textContent = '¡Gracias por participar!';
+    $('endScore').textContent = ''; $('endPodium').innerHTML = '';
+    localStorage.removeItem(KEY);
+    return;
+  }
   $('endTitle').textContent = r.rank === 1 ? '¡Ganaste!' : `Lugar ${r.rank} de ${r.totalPlayers}`;
   $('endScore').textContent = `${fmt(r.score)} puntos · ${r.correctCount} de ${r.totalQuestions} correctas`;
   $('endPodium').innerHTML = r.podium.map(p =>

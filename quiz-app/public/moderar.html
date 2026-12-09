@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Moderación · Incognito</title>
+  <link rel="icon" href="/img/logo_dojo.png">
+  <link rel="stylesheet" href="/style.css">
+  <style>
+    .mod { max-width: 640px; margin: 0 auto; padding: 18px 16px 40px; }
+    .mod h1 { font-size: 24px; margin: 4px 0 2px; }
+    .warn { background: var(--orange-soft); color: var(--orange-logo); border-radius: 10px; padding: 10px 14px; font-size: 13px; font-weight: 700; margin: 12px 0; }
+    .mgroup { margin-top: 18px; }
+    .mgroup h2 { font-family: var(--sans); font-size: 13px; text-transform: uppercase; letter-spacing: .14em; color: var(--muted); margin: 0 0 8px; }
+    .mitem { display: flex; gap: 10px; align-items: flex-start; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 8px; color: var(--ink); }
+    .mitem .t { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+    .mitem .c { font-weight: 800; color: var(--orange-logo); white-space: nowrap; }
+    .mitem.off .t { text-decoration: line-through; color: var(--muted); }
+    .mitem .acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+    .mitem button { padding: 8px 12px; font-size: 13px; }
+    .badge { font-size: 11px; font-weight: 800; padding: 3px 8px; border-radius: 99px; background: var(--gray); color: var(--ink); white-space: nowrap; }
+    .badge.on { background: #E3F5EC; color: #146B47; }
+    .idle { text-align: center; padding: 40px 16px; color: var(--muted); background: #fff; border: 1px dashed var(--line); border-radius: 14px; }
+  </style>
+</head>
+<body class="light">
+  <header class="appbar">
+    <img class="logo" src="/img/logo_dojo.png" alt="Dojo Evolve">
+    <div class="name">Incognito<small>Moderación</small></div>
+  </header>
+  <main class="mod">
+    <div class="eyebrow" id="mTitle"></div>
+    <h1 id="mHead">Conectando…</h1>
+    <div class="muted small" id="mSub"></div>
+    <div class="warn">Esta ventana es solo para ti: no la proyectes. Aquí ves las preguntas pendientes y todo lo que llega, sin nombres.</div>
+    <div id="mBody"></div>
+  </main>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/js/common.js"></script>
+  <script src="/js/moderate.js"></script>
+</body>
+</html>
