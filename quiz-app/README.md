@@ -20,6 +20,35 @@ Publicada en: https://tasteful-chocolate-hare-52.hostingersite.com/host
   flechas de subida/bajada en el marcador, distancia al jugador de adelante, revelación del podio con confeti,
   descarga de resultados en CSV, atajos de teclado (Espacio avanza, F pantalla completa).
 
+## Cuentas, planes y administración
+
+Los anfitriones crean una cuenta en `/login`; los jugadores siguen entrando sin cuenta, solo con el código o el QR.
+
+| | Básico (gratis) | Pro ($100 MXN/mes, editable) |
+|---|---|---|
+| Trivias guardadas | 3 | 200 |
+| Preguntas por trivia | 10 | 100 |
+| Jugadores por partida | 15 | 150 |
+| Plantillas prehechas | básicas | todas |
+| Importar Excel/CSV, imágenes, tiempo por pregunta | — | ✓ |
+| Historial | últimas 5 partidas | completo, con análisis por pregunta |
+| Descargar resultados | — | ✓ |
+
+- Al registrarse, cada cuenta recibe **14 días de Pro de prueba** (configurable).
+- Secciones del anfitrión: **Mis trivias, Plantillas, Historial, Plan Pro y Perfil**.
+- **Administración** (solo para los correos en `ADMIN_EMAILS`): usuarios por plan, registros y suscripciones por día, ingresos, partidas; buscar usuarios, regalar o quitar Pro, nombrar administradores; pagos; publicar plantillas; precio y conexión con dLocal Go.
+- **Cobro con dLocal Go**: suscripción mensual. El administrador crea el plan desde *Administración → Precio y dLocal Go*. Los pagos se confirman con la notificación firmada de dLocal Go y con una sincronización periódica.
+
+### Variables de entorno
+
+| Variable | Para qué |
+|---|---|
+| `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` | Base de datos MySQL/MariaDB (las tablas se crean solas) |
+| `ADMIN_EMAILS` | Correos de administradores, separados por comas |
+| `PUBLIC_URL` | URL pública del sitio (para el QR y las ligas de pago) |
+| `DLOCAL_API_KEY`, `DLOCAL_SECRET_KEY` | Llaves de dLocal Go (Conexiones → API) |
+| `DLOCAL_ENV` | `sandbox` para pruebas o `production` para cobros reales |
+
 ## Cómo usarla
 
 ```bash

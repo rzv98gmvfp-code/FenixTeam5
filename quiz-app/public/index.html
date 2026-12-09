@@ -20,9 +20,22 @@
       <input id="pin" inputmode="numeric" maxlength="7" placeholder="123 456" aria-label="Código de la partida" style="text-align:center;font-size:28px;font-weight:800;letter-spacing:6px" required>
       <button class="big" type="submit">Entrar</button>
     </form>
-    <p class="light-muted small">¿Vas a dirigir el juego? <a href="/host" style="color:var(--orange);font-weight:700">Entra al panel del anfitrión →</a></p>
+    <div class="card" style="width:100%;max-width:560px;text-align:left;margin-top:10px">
+      <div class="eyebrow">¿Vas a dirigir el juego?</div>
+      <h2 style="color:var(--navy);margin:6px 0 4px">Crea trivias para tu equipo, clase o evento</h2>
+      <p class="muted" style="margin:0 0 14px">Los jugadores entran gratis con el código o el QR. Tú eliges el plan:</p>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;color:var(--navy);font-size:14px">
+        <div style="border:1px solid var(--line);border-radius:12px;padding:14px"><b>Básico · $0</b><br><span class="muted">3 trivias, 10 preguntas, 15 jugadores</span></div>
+        <div style="border:2px solid var(--orange);border-radius:12px;padding:14px"><b>Pro · $<span id="price">100</span> MXN/mes</b><br><span class="muted">Excel, imágenes, 150 jugadores, historial y plantillas Pro</span></div>
+      </div>
+      <div class="row" style="margin-top:16px">
+        <a class="btn" href="/login?modo=registro">Crear cuenta gratis</a>
+        <a href="/login" style="color:var(--orange);font-weight:700">Ya tengo cuenta →</a>
+      </div>
+    </div>
   </div>
   <script>
+    fetch('/api/public/plans').then(r => r.json()).then(p => { document.getElementById('price').textContent = p.price; }).catch(() => {});
     document.getElementById('f').addEventListener('submit', e => {
       e.preventDefault();
       const pin = document.getElementById('pin').value.replace(/\D/g, '');

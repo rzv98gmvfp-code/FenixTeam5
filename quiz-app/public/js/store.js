@@ -1,43 +1,62 @@
-// Trivias guardadas en el navegador del anfitrión (IndexedDB: admite imágenes).
+// Acceso a la API (cuentas y trivias en el servidor).
+// Las trivias de versiones anteriores vivían en IndexedDB; LocalDB permite migrarlas una vez.
+
+class ApiError extends Error {
+  constructor(msg, status, data) { super(msg); this.status = status; this.data = data || {}; }
+}
+
+window.API = async function API(path, { method = 'GET', body } = {}) {
+  const res = await fetch('/api' + path, {
+    method, credentials: 'same-origin',
+    headers: body !== undefined ? { 'Content-Type': 'application/json' } : {},
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  let data = {};
+  try { data = await res.json(); } catch {}
+  if (!res.ok) {
+    if (res.status === 401 && !path.startsWith('/auth')) location.href = '/login?next=' + encodeURIComponent(location.pathname + location.search);
+    throw new ApiError(data.error || 'Ocurrió un error. Intenta de nuevo.', res.status, data);
+  }
+  return data;
+};
+
 window.Store = (() => {
-  const DB = 'trivia-en-vivo', STORE = 'quizzes';
-  let dbp = null;
-  function db() {
-    if (!dbp) dbp = new Promise((res, rej) => {
-      const r = indexedDB.open(DB, 1);
-      r.onupgradeneeded = () => r.result.createObjectStore(STORE, { keyPath: 'id' });
-      r.onsuccess = () => res(r.result);
-      r.onerror = () => rej(r.error);
-    });
-    return dbp;
-  }
-  async function tx(mode, fn) {
-    const d = await db();
-    return new Promise((res, rej) => {
-      const t = d.transaction(STORE, mode);
-      const out = fn(t.objectStore(STORE));
-      t.oncomplete = () => res(out?.result ?? out);
-      t.onerror = () => rej(t.error);
-    });
-  }
-  const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2));
-
   function blankQuestion() { return { text: '', options: ['', '', '', ''], correct: 0, time: 0, image: null }; }
-  function newQuiz(data = {}) {
-    const now = Date.now();
-    return {
-      id: uid(), title: 'Nueva trivia', description: '', timeLimit: 20,
-      questions: [blankQuestion()], createdAt: now, updatedAt: now, plays: 0,
-      ...data,
-    };
-  }
   function isComplete(q) { return !!(q.text?.trim() && q.options?.length === 4 && q.options.every(o => o && String(o).trim())); }
-
+  const body = q => ({ title: q.title, description: q.description || '', timeLimit: q.timeLimit, questions: q.questions });
   return {
-    uid, newQuiz, blankQuestion, isComplete,
-    all: () => tx('readonly', s => s.getAll()).then(r => r.sort((a, b) => b.updatedAt - a.updatedAt)),
-    get: id => tx('readonly', s => s.get(id)),
-    put: quiz => tx('readwrite', s => s.put({ ...quiz, updatedAt: Date.now() })),
-    del: id => tx('readwrite', s => s.delete(id)),
+    blankQuestion, isComplete,
+    all: () => API('/quizzes').then(r => r.quizzes),
+    get: id => API('/quizzes/' + id).then(r => r.quiz),
+    create: (data = {}) => API('/quizzes', { method: 'POST', body: { title: 'Nueva trivia', timeLimit: 20, questions: [blankQuestion()], ...data } }).then(r => r.quiz),
+    put: q => API('/quizzes/' + q.id, { method: 'PUT', body: body(q) }).then(r => r.quiz),
+    del: id => API('/quizzes/' + id, { method: 'DELETE' }),
+    dup: id => API(`/quizzes/${id}/duplicate`, { method: 'POST' }),
+  };
+})();
+
+// Trivias guardadas en este navegador por la versión anterior
+window.LocalDB = (() => {
+  function open() {
+    return new Promise(res => {
+      if (!window.indexedDB) return res(null);
+      const r = indexedDB.open('trivia-en-vivo', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('quizzes', { keyPath: 'id' });
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => res(null);
+    });
+  }
+  return {
+    async all() {
+      const d = await open(); if (!d) return [];
+      return new Promise(res => {
+        const t = d.transaction('quizzes', 'readonly').objectStore('quizzes').getAll();
+        t.onsuccess = () => res(t.result || []); t.onerror = () => res([]);
+      });
+    },
+    async clear() {
+      const d = await open(); if (!d) return;
+      d.transaction('quizzes', 'readwrite').objectStore('quizzes').clear();
+    },
   };
 })();

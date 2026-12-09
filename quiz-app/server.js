@@ -7,18 +7,29 @@ const crypto = require('crypto');
 const express = require('express');
 const { Server } = require('socket.io');
 const QRCode = require('qrcode');
+const db = require('./lib/db');
+const auth = require('./lib/auth');
+const { planOf } = require('./lib/plans');
+const dlocal = require('./lib/dlocal');
+const TEMPLATES = require('./lib/templates');
+const api = require('./lib/api');
 
 const PORT = process.env.PORT || 4000;
 const PUBLIC_URL = process.env.PUBLIC_URL || ''; // p. ej. https://trivia.dojoevolve.com
+const ADMIN_EMAILS = (process.env.ADMIN_EMAILS || '').toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
 
 const app = express();
+app.set('trust proxy', true);
 const server = http.createServer(app);
-// Se permiten mensajes grandes porque las preguntas pueden llevar imágenes.
-const io = new Server(server, { maxHttpBufferSize: 30 * 1024 * 1024 });
+const io = new Server(server, { maxHttpBufferSize: 5 * 1024 * 1024 });
 
 const PUB = path.join(__dirname, 'public');
+// Notificaciones de dLocal Go: cuerpo crudo para validar la firma
+app.post('/api/billing/dlocal/notify', express.raw({ type: '*/*', limit: '256kb' }), api.dlocalNotify);
+app.use('/api', api.router);
 app.use(express.static(PUB, { maxAge: '1h' }));
 app.get('/', (req, res) => res.sendFile(path.join(PUB, 'index.html')));
+app.get('/login', (req, res) => res.sendFile(path.join(PUB, 'login.html')));
 app.get('/host', (req, res) => res.sendFile(path.join(PUB, 'host.html')));
 app.get('/play', (req, res) => res.sendFile(path.join(PUB, 'play.html')));
 app.get('/play/:pin', (req, res) => res.sendFile(path.join(PUB, 'play.html')));
@@ -80,7 +91,7 @@ function leaderboard(game) {
 }
 
 function lobbyState(game) {
-  return { players: [...game.players.values()].map(p => ({ id: p.id, name: p.name, avatar: p.avatar, connected: p.connected })) };
+  return { maxPlayers: game.maxPlayers, players: [...game.players.values()].map(p => ({ id: p.id, name: p.name, avatar: p.avatar, connected: p.connected })) };
 }
 
 function qTime(game, q) { return Math.min(120, Math.max(5, q.time || game.timeLimit)); }
@@ -202,6 +213,11 @@ function endQuestion(game) {
   }
 
   const payload = resultsPayload(game);
+  game.stats[game.current] = {
+    text: q.text, options: q.options, correct: q.correct, counts: payload.counts,
+    answered: game.answers.size, players: game.players.size,
+    correctPct: game.players.size ? Math.round(100 * payload.counts[q.correct] / game.players.size) : 0,
+  };
   io.to(`host:${game.pin}`).emit('results', payload);
   for (const p of game.players.values()) {
     io.to(`player:${p.id}`).emit('answerResult', playerResult(game, p, payload.leaderboard));
@@ -219,6 +235,23 @@ function finishGame(game) {
   const board = leaderboard(game);
   io.to(`host:${game.pin}`).emit('finished', { leaderboard: board, title: game.title, totalQuestions: game.questions.length });
   for (const p of game.players.values()) io.to(`player:${p.id}`).emit('finished', finishedForPlayer(game, p, board));
+  saveGame(game, board).catch(e => console.error('[games] no se pudo guardar', e.message));
+}
+
+// Guarda la partida en el historial del anfitrión
+async function saveGame(game, board) {
+  if (game.saved || game.current < 0) return;
+  game.saved = true;
+  const results = {
+    leaderboard: board.map(b => ({ rank: b.rank, name: b.name, avatar: b.avatar, score: b.score, correctCount: b.correctCount })),
+    questions: game.stats,
+    playedQuestions: game.stats.length,
+  };
+  await db.q(`INSERT INTO games (user_id, quiz_id, title, pin, players_count, questions_count, winner_name, results, started_at, finished_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP())`,
+    [game.userId, game.quizId, game.title, game.pin, game.players.size, game.stats.length, board[0]?.name || null, JSON.stringify(results), new Date(game.createdAt)]);
+  await db.q('UPDATE quizzes SET plays = plays + 1 WHERE id = ?', [game.quizId]);
+  await db.log(game.userId, 'game_played', `${game.title} · ${game.players.size} jugadores`);
 }
 
 // Imágenes de las preguntas (solo mientras exista la partida)
@@ -231,32 +264,45 @@ app.get('/media/:pin/:i', (req, res) => {
 
 io.on('connection', socket => {
   // ---------- ANFITRIÓN ----------
-  socket.on('host:create', async ({ questions, timeLimit, title } = {}, cb) => {
-    const qs = sanitizeQuestions(questions);
-    if (qs.length < 1) return cb?.({ error: 'Agrega al menos una pregunta completa (texto, 4 opciones y respuesta correcta).' });
-    const pin = newPin();
-    const hostKey = crypto.randomUUID();
-    const game = {
-      pin,
-      hostKey,
-      title: String(title || 'Trivia').trim().slice(0, 80) || 'Trivia',
-      questions: qs,
-      timeLimit: Math.min(120, Math.max(5, Number(timeLimit) || 20)),
-      players: new Map(),
-      state: 'lobby',
-      current: -1,
-      answers: new Map(),
-      timer: null,
-      mediaKey: crypto.randomBytes(4).toString('hex'),
-      createdAt: Date.now(),
-    };
-    games.set(pin, game);
-    socket.join(`host:${pin}`);
-    socket.data.hostPin = pin;
-    const joinUrl = joinUrlFor(socket, pin);
-    const qr = await QRCode.toDataURL(joinUrl, { width: 520, margin: 1, color: { dark: '#0B1628', light: '#FFFFFF' } });
-    cb?.({ pin, hostKey, joinUrl, qr, title: game.title, totalQuestions: qs.length });
-    emitLobby(game);
+  // El anfitrión necesita sesión; la trivia se lee de la base de datos
+  socket.on('host:create', async ({ quizId, count, shuffle } = {}, cb) => {
+    try {
+      const user = await auth.userFromCookieHeader(socket.handshake.headers.cookie);
+      if (!user) return cb?.({ error: 'Inicia sesión para lanzar una trivia.', login: true });
+      const row = await db.one('SELECT * FROM quizzes WHERE id = ? AND user_id = ?', [String(quizId || ''), user.id]);
+      if (!row) return cb?.({ error: 'No encontramos esa trivia.' });
+      const plan = planOf(user);
+      let raw = JSON.parse(row.questions || '[]');
+      if (!plan.images) raw = raw.map(x => ({ ...x, image: null }));
+      if (!plan.customTime) raw = raw.map(x => ({ ...x, time: 0 }));
+      let qs = sanitizeQuestions(raw);
+      if (qs.length < 1) return cb?.({ error: 'Agrega al menos una pregunta completa (texto, 4 opciones y respuesta correcta).' });
+      if (shuffle) qs = qs.map(v => [Math.random(), v]).sort((a, b) => a[0] - b[0]).map(v => v[1]);
+      const n = Math.max(1, Math.min(parseInt(count, 10) || qs.length, qs.length, plan.maxQuestions));
+      qs = qs.slice(0, n);
+      const pin = newPin();
+      const hostKey = crypto.randomUUID();
+      const game = {
+        pin, hostKey, userId: user.id, quizId: row.id,
+        title: String(row.title || 'Trivia').trim().slice(0, 80) || 'Trivia',
+        questions: qs,
+        timeLimit: Math.min(120, Math.max(5, Number(row.time_limit) || 20)),
+        maxPlayers: plan.maxPlayers, branding: plan.branding, planName: plan.name,
+        players: new Map(), state: 'lobby', current: -1, answers: new Map(), timer: null, stats: [],
+        mediaKey: crypto.randomBytes(4).toString('hex'),
+        createdAt: Date.now(),
+      };
+      games.set(pin, game);
+      socket.join(`host:${pin}`);
+      socket.data.hostPin = pin;
+      const joinUrl = joinUrlFor(socket, pin);
+      const qr = await QRCode.toDataURL(joinUrl, { width: 520, margin: 1, color: { dark: '#0B1628', light: '#FFFFFF' } });
+      cb?.({ pin, hostKey, joinUrl, qr, title: game.title, totalQuestions: qs.length, maxPlayers: game.maxPlayers, branding: game.branding });
+      emitLobby(game);
+    } catch (e) {
+      console.error('[host:create]', e);
+      cb?.({ error: 'No se pudo crear la partida. Intenta de nuevo.' });
+    }
   });
 
   // Reconexión del anfitrión (p. ej. si recarga la página)
@@ -267,7 +313,7 @@ io.on('connection', socket => {
     socket.data.hostPin = pin;
     const joinUrl = joinUrlFor(socket, pin);
     const qr = await QRCode.toDataURL(joinUrl, { width: 520, margin: 1, color: { dark: '#0B1628', light: '#FFFFFF' } });
-    cb?.({ pin, joinUrl, qr, title: game.title, state: game.state, totalQuestions: game.questions.length });
+    cb?.({ pin, joinUrl, qr, title: game.title, state: game.state, totalQuestions: game.questions.length, maxPlayers: game.maxPlayers, branding: game.branding });
     emitLobby(game);
     if (game.state === 'intro') socket.emit('intro', publicQuestion(game));
     else if (game.state === 'question') socket.emit('question', { ...publicQuestion(game), answeredCount: game.answers.size, playerCount: game.players.size });
@@ -309,7 +355,7 @@ io.on('connection', socket => {
   socket.on('player:check', ({ pin } = {}, cb) => {
     const game = games.get(String(pin || '').trim());
     if (!game) return cb?.({ error: 'No existe una partida con ese código.' });
-    cb?.({ ok: true, title: game.title, state: game.state, avatars: AVATARS });
+    cb?.({ ok: true, title: game.title, state: game.state, avatars: AVATARS, branding: game.branding });
   });
 
   socket.on('player:join', ({ pin, name, avatar, playerId } = {}, cb) => {
@@ -330,7 +376,7 @@ io.on('connection', socket => {
       p.connected = true;
       attach(p);
       emitLobby(game);
-      cb?.({ ok: true, playerId: p.id, name: p.name, avatar: p.avatar, title: game.title, state: game.state, score: p.score });
+      cb?.({ ok: true, playerId: p.id, name: p.name, avatar: p.avatar, title: game.title, state: game.state, score: p.score, branding: game.branding });
       if (game.state === 'intro') socket.emit('intro', publicQuestion(game));
       else if (game.state === 'question') socket.emit('question', { ...publicQuestion(game), alreadyAnswered: game.answers.has(p.id) });
       else if (game.state === 'results' && p.last) socket.emit('answerResult', playerResult(game, p, leaderboard(game)));
@@ -343,14 +389,15 @@ io.on('connection', socket => {
     if (!name) return cb?.({ error: 'Escribe tu nombre.' });
     const taken = [...game.players.values()].some(p => p.name.toLowerCase() === name.toLowerCase());
     if (taken) return cb?.({ error: 'Ese nombre ya está en uso, elige otro.' });
-    if (game.players.size >= 300) return cb?.({ error: 'La partida está llena.' });
+    if (game.players.size >= game.maxPlayers) return cb?.({ error: `La partida está llena (máximo ${game.maxPlayers} jugadores).` });
     if (!AVATARS.includes(avatar)) avatar = AVATARS[Math.floor(Math.random() * AVATARS.length)];
 
     const p = { id: crypto.randomUUID(), name, avatar, score: 0, streak: 0, correctCount: 0, prevRank: null, connected: true, last: null };
     game.players.set(p.id, p);
     attach(p);
-    cb?.({ ok: true, playerId: p.id, name: p.name, avatar: p.avatar, title: game.title, state: game.state, score: 0 });
+    cb?.({ ok: true, playerId: p.id, name: p.name, avatar: p.avatar, title: game.title, state: game.state, score: 0, branding: game.branding });
     emitLobby(game);
+    if (game.players.size >= game.maxPlayers) io.to(`host:${game.pin}`).emit('lobbyFull', { maxPlayers: game.maxPlayers });
   });
 
   socket.on('player:answer', ({ choice } = {}, cb) => {
@@ -386,10 +433,36 @@ io.on('connection', socket => {
 // Limpia partidas viejas (más de 6 horas)
 setInterval(() => {
   const limit = Date.now() - 6 * 60 * 60 * 1000;
-  for (const [pin, g] of games) if (g.createdAt < limit) { clearTimeout(g.timer); games.delete(pin); }
+  for (const [pin, g] of games) if (g.createdAt < limit) {
+    clearTimeout(g.timer);
+    if (g.state !== 'finished') saveGame(g, leaderboard(g)).catch(() => {});
+    games.delete(pin);
+  }
 }, 10 * 60 * 1000);
 
-server.listen(PORT, () => {
-  console.log(`Trivia en vivo escuchando en http://localhost:${PORT}`);
-  console.log(`  Anfitrión: http://localhost:${PORT}/host`);
-});
+// Plantillas iniciales (una sola vez)
+async function seedTemplates() {
+  const done = await db.one("SELECT v FROM settings WHERE k = 'templates_seeded'");
+  if (done) return;
+  for (const t of TEMPLATES) {
+    await db.q(`INSERT INTO quizzes (id, user_id, title, description, time_limit, questions, is_template, template_tier, template_category)
+      VALUES (?, 0, ?, ?, ?, ?, 1, ?, ?)`,
+      [crypto.randomUUID(), t.title, t.description || '', t.timeLimit || 20, JSON.stringify(t.questions), t.tier, t.category]);
+  }
+  await db.setSetting('templates_seeded', '1');
+}
+
+async function boot() {
+  await db.migrate();
+  await seedTemplates();
+  if (ADMIN_EMAILS.length) await db.q("UPDATE users SET role = 'admin' WHERE email IN (?)", [ADMIN_EMAILS]);
+  await db.q('DELETE FROM sessions WHERE expires_at < UTC_TIMESTAMP()');
+  // Sincronización periódica con dLocal Go (respaldo de las notificaciones)
+  setInterval(() => dlocal.reconcile({ force: true }).catch(e => console.error('[dlocal] reconcile', e.message)), 3 * 60 * 60 * 1000);
+  setTimeout(() => dlocal.reconcile().catch(() => {}), 15000);
+  server.listen(PORT, () => {
+    console.log(`Trivia en vivo escuchando en http://localhost:${PORT}`);
+    console.log(`  Anfitrión: http://localhost:${PORT}/host`);
+  });
+}
+boot().catch(e => { console.error('No se pudo iniciar:', e); process.exit(1); });

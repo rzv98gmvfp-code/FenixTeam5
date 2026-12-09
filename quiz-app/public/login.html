@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0B1628">
+  <title>Entrar · Trivia en Vivo · Dojo Evolve</title>
+  <link rel="icon" href="/img/logo_dojo.png">
+  <link rel="stylesheet" href="/style.css">
+  <style>
+    .auth { width: 100%; max-width: 420px; text-align: left; display: flex; flex-direction: column; gap: 14px; }
+    .tabs { display: grid; grid-template-columns: 1fr 1fr; background: var(--gray); border-radius: 12px; padding: 4px; }
+    .tabs button { background: none; color: var(--navy); padding: 10px; font-size: 15px; }
+    .tabs button.on { background: #fff; box-shadow: 0 2px 8px rgba(11,22,40,.10); }
+    .err { color: var(--bad); font-weight: 700; min-height: 20px; font-size: 14px; margin: 0; }
+    .perks { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: var(--muted); }
+    .perks li::before { content: "✓ "; color: var(--ok); font-weight: 800; }
+  </style>
+</head>
+<body>
+  <div class="center">
+    <a href="/"><img src="/img/logo_dojo_blanco.png" alt="Dojo Evolve" style="width:96px"></a>
+    <div><div class="eyebrow">Panel del anfitrión</div><div class="title-xl" style="font-size:clamp(28px,4vw,42px)">Trivia <span>en Vivo</span></div></div>
+    <form class="card auth" id="f" novalidate>
+      <div class="tabs" role="tablist">
+        <button type="button" id="tLogin" class="on" role="tab">Iniciar sesión</button>
+        <button type="button" id="tReg" role="tab">Crear cuenta</button>
+      </div>
+      <div class="reg hidden"><label for="name">Tu nombre</label><input id="name" autocomplete="name" maxlength="80"></div>
+      <div><label for="email">Correo</label><input id="email" type="email" autocomplete="email" maxlength="190" required></div>
+      <div><label for="pw">Contraseña</label><input id="pw" type="password" autocomplete="current-password" minlength="8" required></div>
+      <div class="reg hidden"><label for="org">Empresa u organización (opcional)</label><input id="org" autocomplete="organization" maxlength="120"></div>
+      <ul class="perks reg hidden" id="perks">
+        <li>Gratis para siempre con el plan Básico</li>
+        <li id="trialPerk">14 días de Pro incluidos para probar todo</li>
+        <li>Los jugadores entran sin cuenta, solo con el código</li>
+      </ul>
+      <p class="err" id="err" role="alert"></p>
+      <button class="big" type="submit" id="go">Entrar</button>
+    </form>
+    <p class="light-muted small">¿Vas a jugar? <a href="/" style="color:var(--orange);font-weight:700">Ingresa el código de la partida →</a></p>
+  </div>
+  <script src="/js/common.js"></script>
+  <script>
+    const next = new URLSearchParams(location.search).get('next');
+    const dest = next && next.startsWith('/') && !next.startsWith('//') ? next : '/host';
+    let mode = new URLSearchParams(location.search).get('modo') === 'registro' ? 'reg' : 'login';
+    function setMode(m) {
+      mode = m;
+      $('tLogin').classList.toggle('on', m === 'login');
+      $('tReg').classList.toggle('on', m === 'reg');
+      document.querySelectorAll('.reg').forEach(e => e.classList.toggle('hidden', m !== 'reg'));
+      $('go').textContent = m === 'reg' ? 'Crear mi cuenta' : 'Entrar';
+      $('pw').autocomplete = m === 'reg' ? 'new-password' : 'current-password';
+      $('err').textContent = '';
+      (m === 'reg' ? $('name') : $('email')).focus();
+    }
+    $('tLogin').onclick = () => setMode('login');
+    $('tReg').onclick = () => setMode('reg');
+    setMode(mode);
+    fetch('/api/public/plans').then(r => r.json()).then(p => {
+      $('trialPerk').textContent = p.trialDays > 0 ? `${p.trialDays} días de Pro incluidos para probar todo` : `Pro por $${p.price} ${p.currency} al mes cuando lo necesites`;
+    }).catch(() => {});
+    fetch('/api/me').then(r => r.json()).then(r => { if (r.user) location.replace(dest); }).catch(() => {});
+    $('f').addEventListener('submit', async e => {
+      e.preventDefault();
+      const body = { email: $('email').value, password: $('pw').value };
+      if (mode === 'reg') { body.name = $('name').value; body.organization = $('org').value; }
+      $('go').disabled = true; $('err').textContent = '';
+      try {
+        const res = await fetch('/api/auth/' + (mode === 'reg' ? 'register' : 'login'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'No se pudo continuar.');
+        location.replace(dest + (mode === 'reg' ? (dest.includes('?') ? '&' : '?') + 'bienvenida=1' : ''));
+      } catch (err) { $('err').textContent = err.message; $('go').disabled = false; }
+    });
+  </script>
+</body>
+</html>

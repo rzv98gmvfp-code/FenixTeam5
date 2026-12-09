@@ -4,6 +4,11 @@ const SESSION = 'trivia-host-session';
 const GAME_SCREENS = ['lobby', 'intro', 'question', 'results', 'board', 'final'];
 
 let quizzes = [];
+let me = null;            // { user, stats, price, currency }
+let limits = {};          // límites del plan del anfitrión
+const VIEWS = ['dash', 'templates', 'history', 'profile', 'pro', 'admin', 'editor'];
+const onView = {};        // cargadores por sección (account.js, admin.js)
+let gameBranding = false;
 let editing = null;       // trivia abierta en el editor
 let playing = null;       // trivia de la partida actual
 let session = null;       // { pin, hostKey, quizId }
@@ -25,30 +30,94 @@ function show(id) {
   $('gameTools').classList.toggle('hidden', !inGame);
   $('gameControls').classList.toggle('hidden', !inGame || id === 'final');
   $('kbdHint').classList.toggle('hidden', !inGame);
+  $('nav').classList.toggle('hidden', inGame);
+  $('userChip').classList.toggle('hidden', inGame || !me);
+  $('brandFoot').classList.toggle('hidden', !inGame || !gameBranding);
+  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.view === (id === 'editor' ? 'dash' : id)));
   scrollTo(0, 0);
+  onView[id]?.();
 }
+$('nav').addEventListener('click', e => { const v = e.target.closest('[data-view]')?.dataset.view; if (v) go(v); });
+$('userChip').onclick = () => go('profile');
+// Cambia de sección guardando primero lo que esté pendiente en el editor
+async function go(view) {
+  if (screen === 'editor') await flushSave();
+  if (view === 'dash') await loadQuizzes();
+  history.replaceState(null, '', view === 'dash' ? '/host' : '/host#' + view);
+  show(view);
+}
+
+// Avisos de funciones Pro
+function showUpgrade(msg) {
+  $('upMsg').textContent = msg || 'Pásate a Pro para usar esta función.';
+  $('upModal').classList.remove('hidden');
+  $('upGo').focus();
+}
+$('upClose').onclick = () => $('upModal').classList.add('hidden');
+$('upGo').onclick = () => { $('upModal').classList.add('hidden'); go('pro'); };
+$('upModal').addEventListener('click', e => { if (e.target.id === 'upModal') $('upModal').classList.add('hidden'); });
+$('infoClose').onclick = () => $('infoModal').classList.add('hidden');
+$('infoModal').addEventListener('click', e => { if (e.target.id === 'infoModal') $('infoModal').classList.add('hidden'); });
+function handleErr(err) {
+  if (err?.data?.upgrade) showUpgrade(err.message);
+  else alert(err?.message || 'Ocurrió un error.');
+}
+const needPro = (flag, msg) => { if (limits[flag]) return false; showUpgrade(msg); return true; };
+
+async function loadMe() {
+  me = await API('/me');
+  if (!me.user) { location.href = '/login?next=' + encodeURIComponent(location.pathname + location.hash); throw new Error('login'); }
+  limits = me.user.limits;
+  $('ucAv').textContent = me.user.avatar;
+  $('ucName').textContent = me.user.name.split(' ')[0];
+  const st = me.user.plan.status;
+  $('ucPlan').textContent = { admin: 'Admin', pro: 'Pro', trial: 'Prueba Pro', free: 'Básico' }[st];
+  $('ucPlan').className = 'planbadge ' + st;
+  $('adminTab').classList.toggle('hidden', me.user.role !== 'admin');
+  $('userChip').classList.toggle('hidden', GAME_SCREENS.includes(screen));
+  return me;
+}
+const daysLeft = d => Math.max(0, Math.ceil((new Date(d) - Date.now()) / 864e5));
 
 // ====================== Panel: Mis trivias ======================
 async function loadQuizzes() {
   quizzes = await Store.all();
-  if (!quizzes.length && !localStorage.getItem('trivia-seeded')) {
-    // Migra preguntas de la versión anterior y crea ejemplos
-    try {
-      const old = JSON.parse(localStorage.getItem('trivia-questions-v1'));
-      if (Array.isArray(old) && old.length) await Store.put(Store.newQuiz({ title: 'Mi primera trivia', questions: old.map(q => ({ ...Store.blankQuestion(), ...q })) }));
-    } catch {}
-    for (const s of SAMPLE_QUIZZES) await Store.put(Store.newQuiz({ ...s, questions: s.questions.map(q => ({ ...Store.blankQuestion(), ...q })) }));
-    localStorage.setItem('trivia-seeded', '1');
-    quizzes = await Store.all();
-  }
   renderDash();
+  checkLocalQuizzes();
+}
+
+// Trivias que quedaron en este navegador (versión anterior, sin cuentas)
+let localQuizzes = [];
+async function checkLocalQuizzes() {
+  if (localStorage.getItem('trivia-migrated')) return;
+  localQuizzes = (await LocalDB.all()).filter(q => !(q.questions || []).every(x => !x.text));
+  $('migrateBox').classList.toggle('hidden', !localQuizzes.length);
+  $('migrateBtn').textContent = `Pasar a mi cuenta ${localQuizzes.length} trivia${localQuizzes.length === 1 ? '' : 's'} guardada${localQuizzes.length === 1 ? '' : 's'} en este navegador`;
+}
+$('migrateBtn').onclick = async () => {
+  let ok = 0;
+  for (const q of localQuizzes) {
+    try { await Store.create({ title: q.title, description: q.description, timeLimit: q.timeLimit, questions: q.questions }); ok++; }
+    catch (err) { handleErr(err); break; }
+  }
+  if (ok === localQuizzes.length) localStorage.setItem('trivia-migrated', '1');
+  toast(`${ok} trivia(s) pasadas a tu cuenta`);
+  loadQuizzes();
+};
+
+function dashBanner() {
+  const u = me.user, st = u.plan.status;
+  if (st === 'trial') return `<div class="banner">🎁 <span>Estás probando <b>Pro</b> gratis: te quedan <b>${daysLeft(u.plan.until)} días</b>.</span><div class="spacer"></div><button class="secondary" onclick="go('pro')">Ver planes</button></div>`;
+  if (st === 'free') return `<div class="banner"><span>Plan <b>Básico</b>: ${quizzes.length} de ${limits.maxQuizzes} trivias · hasta ${limits.maxQuestions} preguntas y ${limits.maxPlayers} jugadores por partida.</span><div class="spacer"></div><button onclick="go('pro')">Pásate a Pro · $${me.price} ${me.currency}/mes</button></div>`;
+  return '';
 }
 
 function renderDash() {
+  $('dashBanner').innerHTML = dashBanner();
   const cards = quizzes.map(q => {
-    const complete = q.questions.filter(Store.isComplete).length;
-    const missing = q.questions.length - complete;
-    const imgs = q.questions.filter(x => x.image).length;
+    const complete = q.completeCount;
+    const missing = q.questionsCount - complete;
+    const imgs = q.imagesCount;
     return `
       <div class="qcard-dash" data-id="${q.id}">
         <button class="kebab" data-act="menu" aria-label="Más opciones">⋯</button>
@@ -67,17 +136,20 @@ function renderDash() {
         </div>
       </div>`;
   }).join('');
-  $('quizGrid').innerHTML = cards + `<button class="qcard-new" id="newCard">＋ Crear nueva trivia</button>`;
+  const full = quizzes.length >= limits.maxQuizzes;
+  $('quizGrid').innerHTML = cards + `<button class="qcard-new" id="newCard">${full ? '🔒 Límite de trivias de tu plan' : '＋ Crear nueva trivia'}</button>
+    <button class="qcard-new" id="tplCard" style="font-size:15px">📚 Empezar desde una plantilla</button>`;
 }
 
 $('quizGrid').addEventListener('click', async e => {
   if (e.target.closest('#newCard')) return createQuiz();
+  if (e.target.closest('#tplCard')) return go('templates');
   const card = e.target.closest('.qcard-dash'); if (!card) return;
-  const quiz = quizzes.find(q => q.id === card.dataset.id);
+  let quiz = quizzes.find(q => q.id === card.dataset.id);
   const act = e.target.closest('[data-act]')?.dataset.act;
   document.querySelectorAll('.menu').forEach(m => m.remove());
   if (act === 'play') openPlayModal(quiz);
-  else if (act === 'edit') openEditor(quiz);
+  else if (act === 'edit') openEditor(quiz.id);
   else if (act === 'menu') {
     const m = document.createElement('div');
     m.className = 'menu';
@@ -85,9 +157,9 @@ $('quizGrid').addEventListener('click', async e => {
     card.appendChild(m);
     e.stopPropagation();
   } else if (act === 'dup') {
-    await Store.put({ ...structuredClone(quiz), id: Store.uid(), title: quiz.title + ' (copia)', plays: 0, createdAt: Date.now() });
-    toast('Trivia duplicada'); loadQuizzes();
+    try { await Store.dup(quiz.id); toast('Trivia duplicada'); loadQuizzes(); } catch (err) { handleErr(err); }
   } else if (act === 'export') {
+    quiz = await Store.get(quiz.id);
     const rows = [['Pregunta', 'Opción A', 'Opción B', 'Opción C', 'Opción D', 'Correcta', 'Segundos', 'Imagen (URL opcional)'],
       ...quiz.questions.map(q => [q.text, ...q.options, LETTERS[q.correct], q.time || '', q.image && !q.image.startsWith('data:') ? q.image : ''])];
     downloadFile(`${quiz.title || 'trivia'}.csv`, '﻿' + rows.map(r => r.map(csvCell).join(',')).join('\r\n'), 'text/csv');
@@ -99,17 +171,23 @@ $('quizGrid').addEventListener('click', async e => {
 document.addEventListener('click', e => { if (!e.target.closest('.menu, .kebab')) document.querySelectorAll('.menu').forEach(m => m.remove()); });
 
 async function createQuiz(data) {
-  const q = Store.newQuiz(data);
-  await Store.put(q);
-  await loadQuizzes();
-  openEditor(quizzes.find(x => x.id === q.id));
+  try {
+    if (data?.questions?.length > limits.maxQuestions) {
+      toast(`Tu plan permite ${limits.maxQuestions} preguntas por trivia; se importaron las primeras ${limits.maxQuestions}.`, 4500);
+      data.questions = data.questions.slice(0, limits.maxQuestions);
+    }
+    const q = await Store.create(data);
+    await loadQuizzes();
+    openEditor(q.id);
+  } catch (err) { handleErr(err); }
 }
 $('newBtn').onclick = () => createQuiz();
 $('tplBtn').onclick = () => downloadFile('plantilla-trivia.csv', Importer.templateCSV(), 'text/csv');
-$('importBtn').onclick = () => { pendingImport = 'new'; $('fileIn').value = ''; $('fileIn').click(); };
+$('importBtn').onclick = () => {
+  if (needPro('importExcel', 'Importar preguntas desde Excel o CSV es parte del plan Pro.')) return; pendingImport = 'new'; $('fileIn').value = ''; $('fileIn').click(); };
 $('restoreBtn').onclick = () => { pendingImport = 'new'; $('fileIn').accept = '.json'; $('fileIn').value = ''; $('fileIn').click(); $('fileIn').accept = '.xlsx,.csv,.txt,.json'; };
 $('backupBtn').onclick = async () => {
-  const all = await Store.all();
+  const all = await Promise.all((await Store.all()).map(q => Store.get(q.id)));
   downloadFile(`respaldo-trivias-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ app: 'trivia-en-vivo', version: 1, quizzes: all }), 'application/json');
 };
 
@@ -118,8 +196,12 @@ $('fileIn').addEventListener('change', async () => {
   try {
     const res = await Importer.fromFile(file);
     if (res.kind === 'quizzes') {
-      for (const q of res.quizzes) await Store.put({ ...Store.newQuiz(), ...q, id: Store.uid() });
-      toast(`${res.quizzes.length} trivia(s) restaurada(s)`);
+      let ok = 0;
+      for (const q of res.quizzes) {
+        try { await Store.create({ title: q.title, description: q.description, timeLimit: q.timeLimit, questions: (q.questions || []).slice(0, limits.maxQuestions) }); ok++; }
+        catch (err) { handleErr(err); break; }
+      }
+      toast(`${ok} trivia(s) restaurada(s)`);
       await loadQuizzes();
       return;
     }
@@ -129,6 +211,10 @@ $('fileIn').addEventListener('change', async () => {
       // Si la única pregunta está vacía, se reemplaza
       if (editing.questions.length === 1 && !editing.questions[0].text.trim()) editing.questions = [];
       editing.questions.push(...res.questions);
+      if (editing.questions.length > limits.maxQuestions) {
+        editing.questions = editing.questions.slice(0, limits.maxQuestions);
+        toast(`Tu plan permite ${limits.maxQuestions} preguntas por trivia.`, 4000);
+      }
       renderEditor(); save();
     } else {
       await createQuiz({ title: res.title, questions: res.questions });
@@ -140,8 +226,9 @@ $('fileIn').addEventListener('change', async () => {
 });
 
 // ====================== Editor ======================
-function openEditor(quiz) {
-  editing = structuredClone(quiz);
+async function openEditor(id) {
+  try { editing = await Store.get(id); } catch (err) { return handleErr(err); }
+  if (!editing.questions.length) editing.questions.push(Store.blankQuestion());
   $('edTitle').value = editing.title;
   $('edDesc').value = editing.description || '';
   $('edTime').value = String(editing.timeLimit);
@@ -167,9 +254,9 @@ function renderEditor() {
       <div class="qe-mid">
         ${q.image
           ? `<div class="qe-img"><img src="${esc(q.image)}" alt=""><button data-act="rmimg" title="Quitar imagen">✕</button></div>`
-          : `<button class="secondary" data-act="img" style="padding:8px 14px;font-size:14px">🖼 Agregar imagen</button>`}
-        <label class="small" style="margin:0;font-weight:600;color:var(--muted)">Tiempo:</label>
-        <select class="qtime">${TIME_OPTS.map(t => `<option value="${t}" ${Number(q.time || 0) === t ? 'selected' : ''}>${t ? t + ' s' : 'Predeterminado'}</option>`).join('')}</select>
+          : `<button class="secondary" data-act="img" style="padding:8px 14px;font-size:14px">🖼 Agregar imagen${limits.images ? '' : '<span class="lock">PRO</span>'}</button>`}
+        ${limits.customTime ? `<label class="small" style="margin:0;font-weight:600;color:var(--muted)">Tiempo:</label>
+        <select class="qtime">${TIME_OPTS.map(t => `<option value="${t}" ${Number(q.time || 0) === t ? 'selected' : ''}>${t ? t + ' s' : 'Predeterminado'}</option>`).join('')}</select>` : ''}
       </div>
       <div class="qe-opts">
         ${[0, 1, 2, 3].map(j => `
@@ -190,16 +277,31 @@ function updateStats() {
   $('edPlay').disabled = ok === 0;
 }
 
-let saveT = null;
+let saveT = null, saving = null, dirty = false;
 function save() {
+  dirty = true;
   $('saveState').textContent = 'Guardando…';
+  $('saveState').style.color = '';
   clearTimeout(saveT);
-  saveT = setTimeout(async () => {
-    await Store.put(editing);
-    $('saveState').textContent = 'Guardado ✓';
-    quizzes = await Store.all();
-  }, 400);
+  saveT = setTimeout(doSave, 700);
 }
+async function doSave() {
+  clearTimeout(saveT);
+  if (!editing || !dirty) return saving;
+  dirty = false;
+  const snapshot = structuredClone(editing);
+  saving = Store.put(snapshot).then(() => {
+    $('saveState').textContent = 'Guardado ✓';
+  }).catch(err => {
+    dirty = true;
+    $('saveState').textContent = '⚠ ' + err.message;
+    $('saveState').style.color = 'var(--bad)';
+    if (err.data?.upgrade) showUpgrade(err.message);
+    throw err;
+  });
+  return saving;
+}
+async function flushSave() { try { await doSave(); await saving; return true; } catch { return false; } }
 
 $('edTitle').addEventListener('input', () => { editing.title = $('edTitle').value; save(); });
 $('edDesc').addEventListener('input', () => { editing.description = $('edDesc').value; save(); });
@@ -224,27 +326,32 @@ $('qList').addEventListener('click', e => {
   switch (btn.dataset.act) {
     case 'up': [qs[i - 1], qs[i]] = [qs[i], qs[i - 1]]; break;
     case 'down': [qs[i + 1], qs[i]] = [qs[i], qs[i + 1]]; break;
-    case 'dup': qs.splice(i + 1, 0, structuredClone(qs[i])); break;
+    case 'dup':
+      if (qs.length >= limits.maxQuestions) return showUpgrade(`Tu plan permite hasta ${limits.maxQuestions} preguntas por trivia.`);
+      qs.splice(i + 1, 0, structuredClone(qs[i])); break;
     case 'del':
       if ((qs[i].text || qs[i].options.some(Boolean)) && !confirm('¿Eliminar esta pregunta?')) return;
       qs.splice(i, 1); if (!qs.length) qs.push(Store.blankQuestion()); break;
     case 'correct': qs[i].correct = +btn.dataset.j; break;
-    case 'img': imageTarget = i; $('imgIn').value = ''; $('imgIn').click(); return;
+    case 'img': if (needPro('images', 'Agregar imágenes a las preguntas es parte del plan Pro.')) return; imageTarget = i; $('imgIn').value = ''; $('imgIn').click(); return;
     case 'rmimg': qs[i].image = null; break;
     default: return;
   }
   renderEditor(); save();
 });
 $('addQ').onclick = () => {
+  if (editing.questions.length >= limits.maxQuestions) return showUpgrade(`Tu plan permite hasta ${limits.maxQuestions} preguntas por trivia. Con Pro puedes tener hasta 100.`);
   editing.questions.push(Store.blankQuestion());
   renderEditor(); save();
   const boxes = document.querySelectorAll('.qe');
   boxes[boxes.length - 1].scrollIntoView({ behavior: 'smooth', block: 'center' });
   boxes[boxes.length - 1].querySelector('.qt').focus();
 };
-$('edImport').onclick = () => { pendingImport = 'editor'; $('fileIn').value = ''; $('fileIn').click(); };
-$('edBack').onclick = async () => { clearTimeout(saveT); await Store.put(editing); await loadQuizzes(); show('dash'); };
-$('edPlay').onclick = async () => { clearTimeout(saveT); await Store.put(editing); quizzes = await Store.all(); openPlayModal(quizzes.find(q => q.id === editing.id)); };
+$('edImport').onclick = () => {
+  if (needPro('importExcel', 'Importar preguntas desde Excel o CSV es parte del plan Pro.')) return; pendingImport = 'editor'; $('fileIn').value = ''; $('fileIn').click(); };
+$('edBack').onclick = async () => { if (!(await flushSave()) && !confirm('Hay cambios sin guardar. ¿Salir de todos modos?')) return; editing = null; go('dash'); };
+$('edPlay').onclick = async () => { if (!(await flushSave())) return; openPlayModal(editing); };
+window.addEventListener('beforeunload', e => { if (dirty) { doSave(); e.preventDefault(); } });
 
 // Imagen: se reduce a máx. 1024 px para que viaje rápido a los celulares
 $('imgIn').addEventListener('change', async () => {
@@ -274,16 +381,17 @@ function resizeImage(file, max) {
 
 // ====================== Iniciar partida ======================
 let modalQuiz = null;
-function openPlayModal(quiz) {
+async function openPlayModal(quiz) {
+  if (!quiz.questions) { try { quiz = await Store.get(quiz.id); } catch (err) { return handleErr(err); } }
   modalQuiz = quiz;
-  const n = quiz.questions.filter(Store.isComplete).length;
+  const n = Math.min(limits.maxQuestions, quiz.questions.filter(Store.isComplete).length);
   $('pmTitle').textContent = quiz.title;
   const opts = [`<option value="all">Todas (${n})</option>`];
   for (const k of [5, 10, 15, 20]) if (k < n) opts.push(`<option value="${k}">${k} preguntas</option>`);
   $('pmCount').innerHTML = opts.join('');
   $('pmMusic').checked = !Sound.isMuted();
-  const missing = quiz.questions.length - n;
-  $('pmErr').textContent = missing ? `Nota: ${missing} pregunta(s) incompleta(s) no se usarán.` : '';
+  const missing = quiz.questions.length - quiz.questions.filter(Store.isComplete).length;
+  $('pmErr').textContent = (missing ? `Nota: ${missing} pregunta(s) incompleta(s) no se usarán. ` : '') + (limits.key === 'free' ? `Plan Básico: hasta ${limits.maxPlayers} jugadores.` : '');
   $('pmErr').style.color = missing ? 'var(--orange-logo)' : '';
   $('playModal').classList.remove('hidden');
   $('pmGo').focus();
@@ -294,20 +402,16 @@ $('pmGo').onclick = () => {
   Sound.init();
   Sound.setMuted(!$('pmMusic').checked);
   syncMute();
-  let qs = modalQuiz.questions.filter(Store.isComplete).map(q => ({ ...q }));
-  if ($('pmShuffle').checked) qs = qs.map(q => [Math.random(), q]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
   const c = $('pmCount').value;
-  if (c !== 'all') qs = qs.slice(0, Number(c));
   $('pmGo').disabled = true; $('pmGo').textContent = 'Creando…';
-  socket.emit('host:create', { title: modalQuiz.title, questions: qs, timeLimit: modalQuiz.timeLimit }, async res => {
+  socket.emit('host:create', { quizId: modalQuiz.id, count: c === 'all' ? 0 : Number(c), shuffle: $('pmShuffle').checked }, async res => {
     $('pmGo').disabled = false; $('pmGo').textContent = 'Crear partida ▶';
+    if (res.login) { location.href = '/login?next=/host'; return; }
     if (res.error) { $('pmErr').textContent = res.error; $('pmErr').style.color = 'var(--bad)'; return; }
     $('playModal').classList.add('hidden');
     playing = modalQuiz;
     session = { pin: res.pin, hostKey: res.hostKey, quizId: modalQuiz.id };
     sessionStorage.setItem(SESSION, JSON.stringify(session));
-    modalQuiz.plays = (modalQuiz.plays || 0) + 1;
-    Store.put(modalQuiz);
     knownPlayers = new Set();
     showLobby(res);
   });
@@ -321,6 +425,8 @@ function showLobby(res) {
   $('pinBig').textContent = res.pin.replace(/(\d{3})(\d{3})/, '$1 $2');
   $('lbTitle').textContent = res.title;
   $('qCount').textContent = `${res.totalQuestions} preguntas`;
+  $('maxCount').textContent = `Máx. ${res.maxPlayers} jugadores`;
+  gameBranding = !!res.branding;
   show('lobby');
   Sound.playMusic('lobby');
 }
@@ -329,7 +435,8 @@ $('copy').onclick = async () => {
   catch { toast('No se pudo copiar; selecciona la liga manualmente'); }
 };
 
-socket.on('lobby', ({ players }) => {
+socket.on('lobby', ({ players, maxPlayers }) => {
+  if (maxPlayers) $('maxCount').textContent = players.length >= maxPlayers ? `Sala llena (${maxPlayers})` : `Máx. ${maxPlayers} jugadores`;
   let newOnes = 0;
   $('playerCount').textContent = `${players.length} jugador${players.length === 1 ? '' : 'es'}`;
   $('start').disabled = players.length === 0;
@@ -460,11 +567,12 @@ socket.on('finished', ({ leaderboard, title, totalQuestions }) => {
 });
 $('csvBtn').onclick = () => {
   if (!finalBoard) return;
+  if (needPro('exportResults', 'Descargar los resultados en Excel es parte del plan Pro. Con el plan Básico los puedes consultar en tu Historial.')) return;
   const rows = [['Lugar', 'Jugador', 'Puntos', 'Aciertos', 'Preguntas'], ...finalBoard.leaderboard.map(p => [p.rank, p.name, p.score, p.correctCount, finalBoard.totalQuestions])];
   downloadFile(`resultados-${(finalBoard.title || 'trivia').replace(/[^\w\-áéíóúñ ]/gi, '')}.csv`, '﻿' + rows.map(r => r.map(csvCell).join(',')).join('\r\n'), 'text/csv');
 };
-$('again').onclick = () => { const q = quizzes.find(x => x.id === playing?.id) || playing; if (q) openPlayModal(q); };
-$('toDash').onclick = async () => { session = null; await loadQuizzes(); show('dash'); };
+$('again').onclick = () => { if (playing) openPlayModal(playing); };
+$('toDash').onclick = async () => { session = null; gameBranding = false; await loadQuizzes(); show('dash'); };
 $('endBtn').onclick = () => { if (confirm('¿Terminar la partida ahora y mostrar el ganador?')) socket.emit('host:end', { hostKey: session.hostKey }); };
 
 // ====================== Controles ======================
@@ -476,7 +584,6 @@ $('muteBtn').onclick = () => {
 const toggleFs = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => {});
 $('fsBtn').onclick = toggleFs;
 syncMute();
-show('dash');
 
 document.addEventListener('keydown', e => {
   if (!GAME_SCREENS.includes(screen) || e.target.matches('input, textarea, select') || !$('playModal').classList.contains('hidden')) return;
@@ -498,13 +605,25 @@ function tryResume() {
   socket.emit('host:resume', saved, res => {
     if (res.error) { sessionStorage.removeItem(SESSION); return; }
     session = saved;
-    playing = quizzes.find(q => q.id === saved.quizId) || null;
+    playing = { id: saved.quizId };
     if (res.state === 'lobby') showLobby(res);
+    else gameBranding = !!res.branding;
   });
 }
+let booted = false;
 socket.on('connect', () => {
   if (session) socket.emit('host:resume', session, () => {});
-  else tryResume();
+  else if (booted) tryResume();
 });
 
-loadQuizzes();
+async function boot() {
+  show('dash');
+  try { await loadMe(); } catch { return; }
+  await loadQuizzes();
+  const view = location.hash.slice(1);
+  if (VIEWS.includes(view) && view !== 'editor' && (view !== 'admin' || me.user.role === 'admin')) show(view);
+  booted = true;
+  window.afterBoot?.();
+  if (socket.connected) tryResume();
+}
+document.addEventListener('DOMContentLoaded', boot);

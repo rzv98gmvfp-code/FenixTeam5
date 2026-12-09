@@ -38,12 +38,15 @@ function checkPin(pin) {
   socket.emit('player:check', { pin: cleanPin(pin) }, res => {
     if (res.error) { $('joinErr').textContent = res.error; $('pinWrap').classList.remove('hidden'); return; }
     $('gameTitle').textContent = res.title;
+    setBranding(res.branding);
     if (res.state !== 'lobby' && !me?.playerId) $('joinErr').textContent = 'Esta partida ya comenzó.';
   });
 }
 $('pin').addEventListener('input', () => { const p = cleanPin($('pin').value); if (p.length === 6) checkPin(p); });
 
+function setBranding(on) { $('brandFoot').classList.toggle('hidden', !on); }
 function onJoined(res) {
+  setBranding(res.branding);
   me = { pin: me?.pin || cleanPin($('pin').value), playerId: res.playerId, name: res.name, avatar: res.avatar };
   localStorage.setItem(KEY, JSON.stringify(me));
   $('meName').textContent = res.name; $('meAv').textContent = res.avatar;

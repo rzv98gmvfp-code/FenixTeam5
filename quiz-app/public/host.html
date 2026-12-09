@@ -29,6 +29,71 @@
     .kebab { position: absolute; right: 10px; top: 10px; background: none; color: var(--muted); padding: 6px 10px; font-size: 20px; }
     .kebab:hover { background: var(--gray); }
 
+
+    /* ---------- Navegación de la cuenta ---------- */
+    .nav { display: flex; gap: 4px; flex-wrap: wrap; }
+    .nav button { background: none; color: var(--navy); padding: 9px 14px; font-size: 14px; border-radius: 10px; }
+    .nav button:hover { background: #fff; }
+    .nav button.on { background: var(--navy); color: #fff; }
+    .nav button.admin-tab.on { background: var(--orange-logo); }
+    .userchip { display: flex; align-items: center; gap: 8px; background: #fff; border: 1px solid var(--line); color: var(--navy); padding: 6px 12px 6px 6px; border-radius: 99px; font-size: 14px; position: relative; }
+    .userchip .av { width: 30px; height: 30px; border-radius: 50%; background: var(--orange-soft); display: grid; place-items: center; font-size: 17px; }
+    .planbadge { font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; padding: 3px 8px; border-radius: 99px; background: var(--gray); color: var(--navy); }
+    .planbadge.pro, .planbadge.admin { background: var(--orange); color: #fff; }
+    .planbadge.trial { background: #E1F3F0; color: #12695C; }
+    .banner { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; background: #fff; border: 1px solid var(--line); border-left: 5px solid var(--orange); border-radius: 14px; padding: 14px 18px; margin-bottom: 20px; color: var(--navy); }
+    .banner b { color: var(--navy); }
+    .lock { font-size: 11px; font-weight: 800; background: var(--orange-soft); color: var(--orange-logo); padding: 3px 8px; border-radius: 99px; margin-left: 6px; vertical-align: middle; }
+    .page-h { color: var(--navy); font-size: 34px; margin: 4px 0 0; }
+    .tbl { width: 100%; border-collapse: collapse; background: #fff; font-size: 14px; }
+    .tbl th { text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); padding: 10px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+    .tbl td { padding: 11px 12px; border-bottom: 1px solid var(--line); color: var(--navy); vertical-align: middle; }
+    .tbl tr:last-child td { border-bottom: 0; }
+    .tbl .num { text-align: right; font-variant-numeric: tabular-nums; }
+    .tblwrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
+    .tabs2 { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 18px; }
+    .tabs2 button { background: #fff; border: 1px solid var(--line); color: var(--navy); padding: 8px 14px; font-size: 14px; }
+    .tabs2 button.on { background: var(--navy); color: #fff; border-color: var(--navy); }
+    .empty { text-align: center; padding: 44px 20px; color: var(--muted); background: #fff; border: 1px dashed #CBD1DB; border-radius: 16px; }
+    .avpick { display: flex; flex-wrap: wrap; gap: 6px; }
+    .avpick button { width: 44px; height: 44px; padding: 0; font-size: 22px; background: var(--gray); border: 2px solid transparent; }
+    .avpick button.on { border-color: var(--orange); background: var(--orange-soft); }
+    .twocol { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    .kv { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--line); color: var(--navy); font-size: 15px; }
+    .kv:last-child { border-bottom: 0; }
+    /* Planes */
+    .plans { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: stretch; }
+    .plan { background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 26px; display: flex; flex-direction: column; gap: 12px; color: var(--navy); }
+    .plan.pro { border: 2px solid var(--orange); box-shadow: 0 12px 30px rgba(245,116,0,.14); }
+    .plan .price { font-size: 44px; font-weight: 900; line-height: 1; }
+    .plan .price small { font-size: 15px; font-weight: 700; color: var(--muted); }
+    .plan ul { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 9px; font-size: 15px; }
+    .plan li::before { content: "✓"; color: var(--ok); font-weight: 900; margin-right: 8px; }
+    .plan li.no { color: var(--muted); } .plan li.no::before { content: "—"; color: #B8BEC8; }
+    /* Plantillas */
+    .tpl-cat { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .12em; color: var(--orange-logo); }
+    /* Administración */
+    .kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px; margin-bottom: 18px; }
+    .kpi { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; }
+    .kpi .l { font-size: 13px; color: var(--muted); font-weight: 600; }
+    .kpi .v { font-size: 30px; font-weight: 800; color: var(--navy); line-height: 1.15; margin-top: 4px; font-variant-numeric: tabular-nums; }
+    .kpi .d { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .chartcard { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; margin-bottom: 18px; color: var(--navy); }
+    .chartcard h3 { margin: 0 0 2px; font-size: 16px; }
+    .chartcard .sub { font-size: 13px; color: var(--muted); margin-bottom: 12px; }
+    .legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; color: var(--text); margin-bottom: 8px; }
+    .legend span { display: inline-flex; align-items: center; gap: 6px; }
+    .legend i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+    .legend i.ln { height: 3px; border-radius: 2px; width: 16px; }
+    .seg { display: flex; gap: 2px; height: 24px; border-radius: 4px; overflow: hidden; background: var(--gray); }
+    .seg div { min-width: 0; }
+    .viz-tip { position: fixed; pointer-events: none; background: var(--navy); color: #fff; font-size: 13px; padding: 8px 10px; border-radius: 8px; z-index: 50; box-shadow: 0 6px 18px rgba(0,0,0,.2); white-space: nowrap; }
+    .viz-tip b { font-weight: 800; }
+    .status { font-size: 12px; font-weight: 800; padding: 3px 9px; border-radius: 99px; background: var(--gray); color: var(--navy); white-space: nowrap; }
+    .status.good { background: #E3F5EC; color: #146B47; } .status.bad { background: #FDE4E1; color: #A42B1F; }
+    .brandfoot { position: fixed; right: 16px; bottom: 14px; font-size: 12px; opacity: .65; }
+    @media (max-width: 900px) { .plans, .twocol { grid-template-columns: 1fr; } .nav button { padding: 8px 10px; } }
+
     /* ---------- Editor ---------- */
     .ed-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; }
     .qe { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 18px; margin-top: 14px; }
@@ -85,7 +150,15 @@
   <header class="appbar">
     <img class="logo" id="logo" src="/img/logo_dojo.png" alt="Dojo Evolve">
     <div class="name">Trivia en Vivo<small>Dojo Evolve</small></div>
+    <nav class="nav" id="nav" aria-label="Secciones">
+      <button data-view="dash" class="on">Mis trivias</button>
+      <button data-view="templates">Plantillas</button>
+      <button data-view="history">Historial</button>
+      <button data-view="pro">Plan Pro</button>
+      <button data-view="admin" class="admin-tab hidden" id="adminTab">Administración</button>
+    </nav>
     <div class="spacer"></div>
+    <button class="userchip hidden" id="userChip" title="Mi perfil"><span class="av" id="ucAv"></span><span id="ucName"></span><span class="planbadge" id="ucPlan"></span></button>
     <div class="row" id="gameTools">
       <button class="icon ghost" id="muteBtn" title="Sonido (M)">🔊</button>
       <button class="icon ghost" id="fsBtn" title="Pantalla completa (F)">⛶</button>
@@ -101,11 +174,13 @@
       <button class="secondary" id="importBtn">⬆ Importar Excel / CSV</button>
       <button id="newBtn">＋ Nueva trivia</button>
     </div>
+    <div id="dashBanner"></div>
     <div id="quizGrid" class="qgrid"></div>
     <p class="small muted" style="margin-top:28px">
-      Tus trivias se guardan en este navegador.
+      Tus trivias se guardan en tu cuenta y las puedes abrir desde cualquier computadora.
       <button class="link" id="backupBtn">Descargar respaldo</button> ·
       <button class="link" id="restoreBtn">Restaurar respaldo</button>
+      <span id="migrateBox" class="hidden"> · <button class="link" id="migrateBtn"></button></span>
     </p>
   </section>
 
@@ -136,6 +211,75 @@
     </div></div>
   </section>
 
+
+  <!-- ============ PLANTILLAS ============ -->
+  <section id="templates" class="wrap hidden">
+    <div class="eyebrow">Listas para jugar</div><h1 class="page-h">Plantillas</h1>
+    <p class="muted" style="margin:6px 0 20px">Trivias prehechas por Dojo Evolve. Úsalas tal cual o cópialas a tus trivias para editarlas.</p>
+    <div id="tplGrid" class="qgrid"></div>
+  </section>
+
+  <!-- ============ HISTORIAL ============ -->
+  <section id="history" class="wrap hidden">
+    <div class="eyebrow">Tus partidas</div><h1 class="page-h">Historial</h1>
+    <p class="muted" style="margin:6px 0 20px" id="histSub"></p>
+    <div id="histBox"></div>
+  </section>
+
+  <!-- ============ PERFIL ============ -->
+  <section id="profile" class="wrap hidden">
+    <div class="row"><div><div class="eyebrow">Tu cuenta</div><h1 class="page-h">Perfil</h1></div><div class="spacer"></div><button class="secondary" id="logoutBtn">Cerrar sesión</button></div>
+    <div class="twocol" style="margin-top:20px">
+      <div class="card">
+        <h3 style="margin-top:0;color:var(--navy)">Datos</h3>
+        <label>Avatar</label><div class="avpick" id="pfAv"></div>
+        <div style="margin-top:14px"><label for="pfName">Nombre</label><input id="pfName" maxlength="80"></div>
+        <div style="margin-top:14px"><label for="pfOrg">Empresa u organización</label><input id="pfOrg" maxlength="120"></div>
+        <div style="margin-top:14px"><label>Correo</label><input id="pfEmail" disabled></div>
+        <div class="row" style="margin-top:16px"><div class="spacer"></div><button id="pfSave">Guardar cambios</button></div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:18px">
+        <div class="card">
+          <h3 style="margin-top:0;color:var(--navy)">Tu plan</h3>
+          <div id="pfPlan"></div>
+        </div>
+        <div class="card">
+          <h3 style="margin-top:0;color:var(--navy)">Tu actividad</h3>
+          <div id="pfStats"></div>
+        </div>
+        <div class="card">
+          <h3 style="margin-top:0;color:var(--navy)">Cambiar contraseña</h3>
+          <div><label for="pwCur">Contraseña actual</label><input id="pwCur" type="password" autocomplete="current-password"></div>
+          <div style="margin-top:12px"><label for="pwNew">Nueva contraseña (mínimo 8 caracteres)</label><input id="pwNew" type="password" autocomplete="new-password"></div>
+          <div class="row" style="margin-top:14px"><div class="spacer"></div><button class="secondary" id="pwSave">Actualizar contraseña</button></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ PLAN PRO ============ -->
+  <section id="pro" class="wrap hidden">
+    <div class="eyebrow">Planes</div><h1 class="page-h">Lleva tus trivias al siguiente nivel</h1>
+    <p class="muted" style="margin:6px 0 20px">Los jugadores siempre entran gratis. El plan es solo para quien crea y dirige las trivias.</p>
+    <div id="proStatus"></div>
+    <div class="plans" id="plansBox"></div>
+    <div id="payBox" style="margin-top:22px"></div>
+  </section>
+
+  <!-- ============ ADMINISTRACIÓN ============ -->
+  <section id="admin" class="wrap hidden">
+    <div class="row"><div><div class="eyebrow">Solo administradores</div><h1 class="page-h">Administración</h1></div><div class="spacer"></div>
+      <select id="admDays" style="width:auto"><option value="7">Últimos 7 días</option><option value="30" selected>Últimos 30 días</option><option value="90">Últimos 90 días</option></select></div>
+    <div class="tabs2" id="admTabs">
+      <button data-t="summary" class="on">Resumen</button>
+      <button data-t="users">Usuarios</button>
+      <button data-t="payments">Pagos</button>
+      <button data-t="templates">Plantillas</button>
+      <button data-t="settings">Precio y dLocal Go</button>
+    </div>
+    <div id="admBody"></div>
+  </section>
+
   <!-- ============ SALA DE ESPERA ============ -->
   <section id="lobby" class="stage hidden">
     <div class="lobby-grid">
@@ -157,6 +301,7 @@
         <div class="row">
           <span class="pill" id="playerCount">0 jugadores</span>
           <span class="pill" id="qCount"></span>
+          <span class="pill" id="maxCount"></span>
           <div class="spacer"></div>
           <button class="big" id="start" disabled>Comenzar ▶</button>
         </div>
@@ -234,6 +379,7 @@
   <div class="controls hidden" id="gameControls">
     <button class="ghost" id="endBtn" style="padding:8px 14px;font-size:13px">Terminar partida</button>
   </div>
+  <div class="brandfoot hidden" id="brandFoot">Hecho con Trivia en Vivo · Dojo Evolve</div>
   <div class="hint hidden" id="kbdHint"><span class="kbd">Espacio</span> avanzar · <span class="kbd">M</span> sonido · <span class="kbd">F</span> pantalla completa</div>
 
   <!-- Modal: iniciar partida -->
@@ -251,6 +397,24 @@
     </div>
   </div>
 
+  <!-- Modal: función Pro -->
+  <div class="modal-bg hidden" id="upModal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="upTitle">
+      <div class="eyebrow">Plan Pro</div>
+      <h2 id="upTitle">Esta función es del plan Pro</h2>
+      <p id="upMsg" class="muted"></p>
+      <div class="row"><div class="spacer"></div><button class="secondary" id="upClose">Ahora no</button><button id="upGo">Ver plan Pro</button></div>
+    </div>
+  </div>
+
+  <!-- Modal: detalle de partida / genérico -->
+  <div class="modal-bg hidden" id="infoModal">
+    <div class="modal" role="dialog" aria-modal="true" style="max-width:820px;max-height:88vh;overflow:auto">
+      <div id="infoBody"></div>
+      <div class="row" style="margin-top:16px"><div class="spacer"></div><button class="secondary" id="infoClose">Cerrar</button></div>
+    </div>
+  </div>
+
   <input type="file" id="fileIn" accept=".xlsx,.csv,.txt,.json" hidden>
   <input type="file" id="imgIn" accept="image/*" hidden>
 
@@ -259,7 +423,8 @@
   <script src="/js/audio.js"></script>
   <script src="/js/store.js"></script>
   <script src="/js/importer.js"></script>
-  <script src="/js/samples.js"></script>
   <script src="/js/host.js"></script>
+  <script src="/js/account.js"></script>
+  <script src="/js/admin.js"></script>
 </body>
 </html>
